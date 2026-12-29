@@ -1,0 +1,215 @@
+<resources>
+    <string name="app_name">Flipdeck</string>
+
+    <!-- Splash screen -->
+    <string name="splash_built_with">built with </string>
+    <string name="splash_heart">🤍</string>
+    <string name="splash_author">by Zaki</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_labels">Labels</string>
+    <string name="nav_progress">Progress</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Labels screen -->
+    <string name="labels_subtitle">Organize offline study cards by label</string>
+    <string name="create_label">New label</string>
+    <string name="rename_label">Rename label</string>
+    <string name="delete_label">Delete label</string>
+    <string name="label_name_label">Label name</string>
+    <string name="label_name_placeholder">e.g. History</string>
+    <string name="label_name_error">Please enter a label name</string>
+    <string name="empty_labels_title">No labels yet</string>
+    <string name="empty_labels_body">Create a label to organize your flashcards, or import a JSON backup file.</string>
+    <string name="create_first_label">Create first label</string>
+    <string name="import_json">Import JSON</string>
+    <string name="search_cards">Search cards</string>
+    <string name="study">Study</string>
+    <string name="card_count_zero">No cards yet</string>
+    <string name="card_count_one">1 card</string>
+    <string name="card_count_many">%1$d cards</string>
+    <string name="due_count_one">1 due</string>
+    <string name="due_count_many">%1$d due</string>
+    <string name="label_count_summary_one">1 label</string>
+    <string name="label_count_summary_many">%1$d labels</string>
+    <string name="total_cards_summary_one">1 card saved</string>
+    <string name="total_cards_summary_many">%1$d cards saved</string>
+    <string name="delete_label_title">Delete \"%1$s\"?</string>
+    <string name="delete_label_message">This will remove the label and all of its flashcards from this device.</string>
+    <string name="more_options">More options for %1$s</string>
+    <string name="view_progress">View progress</string>
+
+    <!-- Quick study modes -->
+    <string name="mode_due_today">Due today</string>
+    <string name="mode_difficult">Difficult</string>
+    <string name="mode_favorites">Favorites</string>
+    <string name="mode_count_ready">%1$d ready</string>
+    <string name="streak_days_one">1-day streak</string>
+    <string name="streak_days_many">%1$d-day streak</string>
+    <string name="daily_goal_progress">%1$d / %2$d today</string>
+    <string name="daily_goal_met">Daily goal reached</string>
+
+    <!-- Label detail / cards screen -->
+    <string name="back">Back</string>
+    <string name="add_card">Add card</string>
+    <string name="edit_card">Edit card</string>
+    <string name="delete_card">Delete card</string>
+    <string name="front_label">Front (question or term)</string>
+    <string name="front_placeholder">What do you want to recall?</string>
+    <string name="back_label">Back (answer)</string>
+    <string name="back_placeholder">Write the answer or definition</string>
+    <string name="card_fields_error">Both front and back need text</string>
+    <string name="empty_cards_title">This label is empty</string>
+    <string name="empty_cards_body">Add a couple of cards to begin a tap-to-flip study session.</string>
+    <string name="add_first_card">Add first card</string>
+    <string name="study_label">Study label</string>
+    <string name="card_front_tag">FRONT</string>
+    <string name="card_back_tag">BACK</string>
+    <string name="delete_card_title">Delete this card?</string>
+    <string name="delete_card_message">This flashcard will be permanently removed from the label.</string>
+    <string name="card_reviews_one">1 review</string>
+    <string name="card_reviews_many">%1$d reviews</string>
+    <string name="next_review_due">Due now</string>
+    <string name="next_review_in">Next: %1$s</string>
+    <string name="toggle_favorite_cd">Toggle favorite</string>
+    <string name="missed_count_one">Missed 1×</string>
+    <string name="missed_count_many">Missed %1$d×</string>
+
+    <!-- Card statuses -->
+    <string name="status_new">New</string>
+    <string name="status_learning">Learning</string>
+    <string name="status_known">Known</string>
+
+    <!-- Study screen -->
+    <string name="study_progress_mastered">%1$d of %2$d done</string>
+    <string name="study_cards_left_one">1 left</string>
+    <string name="study_cards_left_many">%1$d left</string>
+    <string name="tap_to_flip">Tap card to flip</string>
+    <string name="tap_to_show_front">Tap card to show front</string>
+    <string name="again">Again</string>
+    <string name="hard">Hard</string>
+    <string name="good">Good</string>
+    <string name="easy">Easy</string>
+    <string name="knew_it">Knew it</string>
+    <string name="show_answer">Show answer</string>
+    <string name="requeued_notice">Coming back before the session ends</string>
+    <string name="session_complete_title">Session complete</string>
+    <string name="session_complete_subtitle">Nice work! You finished %1$s.</string>
+    <string name="session_empty_subtitle">There are no cards to review right now.</string>
+    <string name="stat_mastered">Completed</string>
+    <string name="stat_reviews_again">Again</string>
+    <string name="study_again">Study again</string>
+    <string name="back_to_label">Back</string>
+    <string name="flip_card_cd">Flashcard showing %1$s. Tap to flip.</string>
+    <string name="label_missing_title">Label not found</string>
+    <string name="label_missing_body">This label may have been deleted.</string>
+
+    <!-- Search & Favorites -->
+    <string name="search_placeholder">Search front, back, or label…</string>
+    <string name="clear_search_cd">Clear search</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_difficult">Difficult</string>
+    <string name="no_search_results_title">No matching cards</string>
+    <string name="no_search_results_body">Try a different keyword or filter.</string>
+    <string name="study_favorites">Study favorites</string>
+    <string name="study_difficult">Study difficult</string>
+    <string name="no_favorites_title">No favorite cards yet</string>
+    <string name="no_favorites_body">Tap the star icon on any card to save it here for quick review.</string>
+    <string name="no_difficult_title">No difficult cards yet</string>
+    <string name="no_difficult_body">Cards you rate Again or Hard will appear here so you can drill them.</string>
+
+    <!-- Progress screens -->
+    <string name="progress_subtitle">Track mastery, streaks, and daily reviews</string>
+    <string name="overall_progress">Overall progress</string>
+    <string name="by_label">By label</string>
+    <string name="total_reviews_label">Total reviews</string>
+    <string name="last_reviewed_label">Last reviewed</string>
+    <string name="never_reviewed">Not yet</string>
+    <string name="reset_progress">Reset progress</string>
+    <string name="reset_all_progress">Reset all progress</string>
+    <string name="reset_all_progress_title">Reset all progress?</string>
+    <string name="reset_all_progress_message">Every card will be marked as new with 0 reviews and review history cleared. Your labels and cards stay saved.</string>
+    <string name="reset_label_progress_title">Reset progress for \"%1$s\"?</string>
+    <string name="reset_label_progress_message">All cards in this label will be marked as new with 0 reviews. The cards themselves stay saved.</string>
+    <string name="reset">Reset</string>
+    <string name="empty_progress_title">No progress to show yet</string>
+    <string name="empty_progress_body">Create a label and add flashcards to track your learning progress.</string>
+    <string name="cards_breakdown">Cards</string>
+    <string name="known_percent">%1$d%% known</string>
+    <string name="streaks_and_goal">Streaks &amp; daily goal</string>
+    <string name="current_streak">Current streak</string>
+    <string name="best_streak">Best streak</string>
+    <string name="reviewed_today">Today</string>
+    <string name="last_30_days">Last 30 days</string>
+    <string name="last_30_days_total">%1$d reviews in 30 days</string>
+
+    <!-- Settings screen -->
+    <string name="settings_subtitle">Customize study sessions, reminders, and backups</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_study">Study session</string>
+    <string name="shuffle_title">Shuffle cards</string>
+    <string name="shuffle_subtitle">Randomize card order when a session starts</string>
+    <string name="cards_per_session_title">Cards per session</string>
+    <string name="cards_per_session_all">All</string>
+    <string name="daily_goal_title">Daily review goal</string>
+    <string name="daily_goal_cards">%1$d cards</string>
+    <string name="settings_reminders">Reminders</string>
+    <string name="daily_reminder_title">Daily study reminder</string>
+    <string name="daily_reminder_subtitle">Get a gentle nudge to review due cards</string>
+    <string name="reminder_time_label">Reminder time</string>
+    <string name="reminder_permission_denied">Notification permission is off. Enable it in system settings to receive reminders.</string>
+    <string name="reminder_channel_name">Study reminders</string>
+    <string name="reminder_channel_desc">Daily notifications reminding you to review flashcards</string>
+    <string name="reminder_notif_title">Time to review</string>
+    <string name="reminder_notif_body_due">You have %1$d card(s) due today. Keep your streak going!</string>
+    <string name="reminder_notif_body_empty">Spend a minute reviewing a label to keep your habit strong.</string>
+    <string name="settings_backup">Backup &amp; data</string>
+    <string name="import_backup_title">Import JSON backup</string>
+    <string name="import_backup_subtitle">Merge labels and cards from a .json file</string>
+    <string name="export_backup_title">Export JSON backup</string>
+    <string name="export_backup_subtitle">Save labels, cards, and progress as .json</string>
+    <string name="delete_all_data_title">Delete all data</string>
+    <string name="delete_all_data_subtitle">Permanently remove every label, card, and review record</string>
+    <string name="delete_all_confirm_title">Delete all saved data?</string>
+    <string name="delete_all_confirm_message">This permanently deletes all labels, flashcards, and progress on this device. This cannot be undone.</string>
+    <string name="delete_all">Delete all</string>
+
+    <!-- Backup feedback dialogs -->
+    <string name="import_complete_title">Import complete</string>
+    <string name="import_error_title">Import failed</string>
+    <string name="export_complete_title">Backup exported</string>
+    <string name="import_summary_cards">Imported %1$d card(s).</string>
+    <string name="import_summary_details">Created %1$d new label(s) and skipped %2$d duplicate card(s).</string>
+    <string name="export_summary">Saved %1$d label(s) and %2$d card(s) with progress.</string>
+    <string name="ok">OK</string>
+
+    <!-- Widgets -->
+    <string name="widget_due_name">Due &amp; Streak</string>
+    <string name="widget_due_desc">Shows cards due today and your current study streak.</string>
+    <string name="widget_card_name">Random Flashcard</string>
+    <string name="widget_card_desc">Displays a random card from a chosen label. Tap to reveal the answer.</string>
+    <string name="widget_config_title">Choose widget label</string>
+    <string name="widget_config_subtitle">Pick which label the Random Flashcard widget draws cards from.</string>
+    <string name="widget_all_labels">All labels</string>
+    <string name="widget_save">Use selection</string>
+    <string name="widget_no_cards">Add cards in Flipdeck to study here</string>
+    <string name="widget_tap_reveal">Tap to reveal answer</string>
+    <string name="widget_next_card">Next card</string>
+    <string name="widget_due_today_label">due today</string>
+    <string name="widget_streak_label">day streak</string>
+
+    <!-- Common actions -->
+    <string name="save">Save</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="edit">Edit</string>
+    <string name="edit_card_cd">Edit card</string>
+    <string name="delete_card_cd">Delete card</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Flipdeck",
+  "description": "A simple offline flashcard app for creating decks, editing cards, and studying with tap-to-flip review powered by Room.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
