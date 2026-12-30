@@ -17,17 +17,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,33 +45,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.BackupJsonCodec
 import com.example.reminders.ReminderScheduler
-import com.example.ui.components.AchievementUnlockDialog
+import com.example.ui.components.AchievementNotificationBanner
 import com.example.ui.components.JsonImportPreviewDialog
-import com.example.ui.components.MilestoneCelebrationDialog
 import com.example.ui.screens.AnalyticsSection
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JsonGuideScreen
-import com.example.ui.screens.JsonGuideTab
 import com.example.ui.screens.LabelDetailScreen
 import com.example.ui.screens.LabelProgressScreen
 import com.example.ui.screens.LabelsScreen
-import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.SearchFilter
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.StudyHubScreen
 import com.example.ui.screens.StudyScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,7 +78,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Top-level destinations rendered across NavigationBar (< 600.dp) and NavigationRail (>= 600.dp).
- * Home, Decks, and More remain accessible; Study and Analytics can be hidden in Settings.
+ * Streamlined to 3 tabs: Home (with Study merged in), Decks, and Profile (with simple analytics & achievements).
  */
 enum class HomeTab(
     val label: String,
@@ -92,24 +88,18 @@ enum class HomeTab(
 ) {
     HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home, "nav_home_tab"),
     DECKS("Decks", Icons.Rounded.Style, Icons.Outlined.Style, "nav_labels_tab"),
-    STUDY("Study", Icons.Rounded.PlayCircle, Icons.Outlined.PlayCircleOutline, "nav_study_tab"),
-    ANALYTICS("Analytics", Icons.Rounded.BarChart, Icons.Outlined.BarChart, "nav_progress_tab"),
-    MORE("More", Icons.Rounded.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_more_tab")
+    PROFILE("Profile", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile_tab")
 }
 
 private sealed interface AppScreen {
-    data class Home(
-        val tab: HomeTab,
-        val analyticsInitialSection: AnalyticsSection = AnalyticsSection.OVERVIEW
-    ) : AppScreen
-
+    data class Home(val tab: HomeTab) : AppScreen
     data class LabelDetail(val labelId: Long, val returnTo: AppScreen) : AppScreen
     data class LabelProgress(val labelId: Long, val returnTo: AppScreen) : AppScreen
     data class Search(val initialFilter: SearchFilter, val returnTo: AppScreen) : AppScreen
     data class Study(val returnTo: AppScreen) : AppScreen
     data class Settings(val returnTo: AppScreen) : AppScreen
-    data class JsonGuide(val initialTab: JsonGuideTab, val returnTo: AppScreen) : AppScreen
-    data class Awards(val returnTo: AppScreen) : AppScreen
+    data class JsonGuide(val returnTo: AppScreen) : AppScreen
+    data class Analytics(val returnTo: AppScreen) : AppScreen
 }
 
 @Composable
@@ -135,22 +125,7 @@ fun FlipdeckApp(
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home(HomeTab.HOME)) }
     var showGuideOverlay by remember { mutableStateOf(false) }
 
-    val visibleTabs = remember(settings.showStudyTab, settings.showAnalyticsTab) {
-        HomeTab.entries.filter { tab ->
-            when (tab) {
-                HomeTab.STUDY -> settings.showStudyTab
-                HomeTab.ANALYTICS -> settings.showAnalyticsTab
-                else -> true
-            }
-        }
-    }
-
-    LaunchedEffect(visibleTabs) {
-        val active = currentScreen
-        if (active is AppScreen.Home && active.tab !in visibleTabs) {
-            currentScreen = AppScreen.Home(HomeTab.HOME)
-        }
-    }
+    val visibleTabs = HomeTab.entries
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -238,19 +213,21 @@ fun FlipdeckApp(
         val isReplay = onboardingCompleted && showGuideOverlay
         OnboardingScreen(
             isReplay = isReplay,
-            onFinish = {
-                if (isReplay) showGuideOverlay = false else viewModel.completeOnboarding()
+            initialProfileName = settings.profileName,
+            onFinish = { name ->
+                if (isReplay) showGuideOverlay = false else viewModel.completeOnboarding(name)
             },
             onDismissReplay = { showGuideOverlay = false }
         )
         return
     }
 
-    AnimatedContent(
-        targetState = currentScreen,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
-        label = "screen_transition"
-    ) { screen ->
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = currentScreen,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "screen_transition"
+        ) { screen ->
         when (screen) {
             is AppScreen.Home -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -281,12 +258,17 @@ fun FlipdeckApp(
                                             viewModel.startStudySession(StudySource.FavoriteCards)
                                             currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.HOME))
                                         },
+                                        onStudyAll = {
+                                            viewModel.startStudySession(StudySource.AllCards)
+                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.HOME))
+                                        },
                                         onStudyLabel = { label ->
                                             viewModel.startStudySession(
                                                 StudySource.LabelCards(label.id, label.name)
                                             )
                                             currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.HOME))
                                         },
+                                        onCardsPerSessionChange = { viewModel.setCardsPerSession(it) },
                                         onOpenLabel = { labelId ->
                                             currentScreen = AppScreen.LabelDetail(
                                                 labelId = labelId,
@@ -294,22 +276,17 @@ fun FlipdeckApp(
                                             )
                                         },
                                         onOpenAnalytics = {
-                                            currentScreen = if (settings.showAnalyticsTab) {
-                                                AppScreen.Home(HomeTab.ANALYTICS)
+                                            currentScreen = if (settings.advancedAnalyticsEnabled) {
+                                                AppScreen.Analytics(returnTo = AppScreen.Home(HomeTab.HOME))
                                             } else {
-                                                AppScreen.Awards(returnTo = AppScreen.Home(HomeTab.HOME))
+                                                AppScreen.Home(HomeTab.PROFILE)
                                             }
                                         },
                                         onOpenDecks = {
                                             currentScreen = AppScreen.Home(HomeTab.DECKS)
                                         },
-                                        onOpenSearch = { filter ->
-                                            currentScreen = AppScreen.Search(
-                                                initialFilter = filter,
-                                                returnTo = AppScreen.Home(HomeTab.HOME)
-                                            )
-                                        },
-                                        onOpenGuide = { showGuideOverlay = true }
+                                        onOpenGuide = { showGuideOverlay = true },
+                                        onDismissFirstCardGuide = { viewModel.dismissFirstCardGuide() }
                                     )
                                 }
 
@@ -344,106 +321,35 @@ fun FlipdeckApp(
                                                 returnTo = AppScreen.Home(HomeTab.DECKS)
                                             )
                                         },
-                                        onCreateLabel = { name -> viewModel.createLabel(name) },
-                                        onRenameLabel = { label, newName ->
-                                            viewModel.renameLabel(label, newName)
+                                        onCreateLabel = { name, colorKey, iconKey ->
+                                            viewModel.createLabel(name, colorKey, iconKey)
+                                        },
+                                        onUpdateLabel = { label, name, colorKey, iconKey ->
+                                            viewModel.updateLabel(label, name, colorKey, iconKey)
                                         },
                                         onDeleteLabel = { label -> viewModel.deleteLabel(label) },
                                         onImportClick = launchImport
                                     )
                                 }
 
-                                HomeTab.STUDY -> {
-                                    StudyHubScreen(
-                                        labels = labels,
-                                        overall = overallProgress,
-                                        cardsPerSession = settings.cardsPerSession,
-                                        onCardsPerSessionChange = { viewModel.setCardsPerSession(it) },
-                                        onStudyDueToday = {
-                                            viewModel.startStudySession(StudySource.DueTodayCards)
-                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.STUDY))
-                                        },
-                                        onStudyDifficult = {
-                                            viewModel.startStudySession(StudySource.DifficultCards)
-                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.STUDY))
-                                        },
-                                        onStudyFavorites = {
-                                            viewModel.startStudySession(StudySource.FavoriteCards)
-                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.STUDY))
-                                        },
-                                        onStudyAll = {
-                                            viewModel.startStudySession(StudySource.AllCards)
-                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.STUDY))
-                                        },
-                                        onStudyLabel = { label ->
-                                            viewModel.startStudySession(
-                                                StudySource.LabelCards(label.id, label.name)
-                                            )
-                                            currentScreen = AppScreen.Study(returnTo = AppScreen.Home(HomeTab.STUDY))
-                                        },
-                                        onOpenDecks = {
-                                            currentScreen = AppScreen.Home(HomeTab.DECKS)
-                                        }
-                                    )
-                                }
-
-                                HomeTab.ANALYTICS -> {
-                                    ProgressScreen(
+                                HomeTab.PROFILE -> {
+                                    ProfileScreen(
+                                        profileName = settings.profileName,
                                         overall = overallProgress,
                                         streak = streakSummary,
                                         analytics = analytics,
-                                        achievements = achievements,
                                         dailyGoal = settings.dailyGoal,
-                                        graceDayEnabled = settings.graceDayEnabled,
-                                        initialSection = screen.analyticsInitialSection,
-                                        insightsEnabled = settings.insightsEnabled,
-                                        streaksEnabled = settings.streaksEnabled,
-                                        achievementsEnabled = settings.achievementsEnabled,
-                                        onOpenLabelProgress = { labelId ->
-                                            currentScreen = AppScreen.LabelProgress(
-                                                labelId = labelId,
-                                                returnTo = AppScreen.Home(HomeTab.ANALYTICS)
+                                        achievements = achievements,
+                                        advancedAnalyticsEnabled = settings.advancedAnalyticsEnabled,
+                                        onUpdateProfileName = { viewModel.setProfileName(it) },
+                                        onOpenAdvancedAnalytics = {
+                                            currentScreen = AppScreen.Analytics(
+                                                returnTo = AppScreen.Home(HomeTab.PROFILE)
                                             )
                                         },
-                                        onResetAllProgress = { viewModel.resetAllProgress() }
-                                    )
-                                }
-
-                                HomeTab.MORE -> {
-                                    MoreScreen(
-                                        unlockedBadges = achievements.count { it.isUnlocked },
-                                        totalBadges = achievements.size,
-                                        achievementsEnabled = settings.achievementsEnabled,
-                                        onOpenAwards = {
-                                            currentScreen = if (settings.showAnalyticsTab) {
-                                                AppScreen.Home(
-                                                    tab = HomeTab.ANALYTICS,
-                                                    analyticsInitialSection = AnalyticsSection.AWARDS
-                                                )
-                                            } else {
-                                                AppScreen.Awards(
-                                                    returnTo = AppScreen.Home(HomeTab.MORE)
-                                                )
-                                            }
-                                        },
-                                        onOpenAiGuide = {
-                                            currentScreen = AppScreen.JsonGuide(
-                                                initialTab = JsonGuideTab.AI_PROMPT,
-                                                returnTo = AppScreen.Home(HomeTab.MORE)
-                                            )
-                                        },
-                                        onOpenJsonGuide = {
-                                            currentScreen = AppScreen.JsonGuide(
-                                                initialTab = JsonGuideTab.SCHEMA,
-                                                returnTo = AppScreen.Home(HomeTab.MORE)
-                                            )
-                                        },
-                                        onImportClick = launchImport,
-                                        onExportClick = launchExport,
-                                        onOpenGuide = { showGuideOverlay = true },
                                         onOpenSettings = {
                                             currentScreen = AppScreen.Settings(
-                                                returnTo = AppScreen.Home(HomeTab.MORE)
+                                                returnTo = AppScreen.Home(HomeTab.PROFILE)
                                             )
                                         }
                                     )
@@ -495,17 +401,31 @@ fun FlipdeckApp(
             is AppScreen.LabelDetail -> {
                 val labelFlow = remember(screen.labelId) { viewModel.labelById(screen.labelId) }
                 val cardsFlow = remember(screen.labelId) { viewModel.cardsForLabel(screen.labelId) }
+                val foldersFlow = remember(screen.labelId) { viewModel.foldersForLabel(screen.labelId) }
                 val label by labelFlow.collectAsStateWithLifecycle(initialValue = null)
                 val cards by cardsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                val folders by foldersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
                 LabelDetailScreen(
                     label = label,
+                    folders = folders,
                     cards = cards,
-                    hintsEnabled = settings.hintsEnabled,
+                    hintsEnabled = true,
+                    advancedFlashcardsEnabled = true,
                     onBack = { currentScreen = screen.returnTo },
                     onStudy = { targetLabel ->
                         viewModel.startStudySession(
                             StudySource.LabelCards(targetLabel.id, targetLabel.name)
+                        )
+                        currentScreen = AppScreen.Study(returnTo = screen)
+                    },
+                    onStudyFolder = { targetFolder ->
+                        viewModel.startStudySession(
+                            StudySource.FolderCards(
+                                labelId = screen.labelId,
+                                folderId = targetFolder.id,
+                                folderName = targetFolder.name
+                            )
                         )
                         currentScreen = AppScreen.Study(returnTo = screen)
                     },
@@ -515,17 +435,26 @@ fun FlipdeckApp(
                             returnTo = screen
                         )
                     },
-                    onRenameLabel = { targetLabel, newName ->
-                        viewModel.renameLabel(targetLabel, newName)
+                    onUpdateLabel = { targetLabel, name, colorKey, iconKey ->
+                        viewModel.updateLabel(targetLabel, name, colorKey, iconKey)
                     },
                     onDeleteLabel = { targetLabel ->
                         viewModel.deleteLabel(targetLabel)
                     },
-                    onAddCard = { front, back, hint ->
-                        viewModel.addCard(screen.labelId, front, back, hint)
+                    onCreateFolder = { parentFolderId, folderName ->
+                        viewModel.createFolder(screen.labelId, parentFolderId, folderName)
                     },
-                    onUpdateCard = { card, front, back, hint ->
-                        viewModel.updateCard(card, front, back, hint)
+                    onRenameFolder = { folder, newName ->
+                        viewModel.renameFolder(folder, newName)
+                    },
+                    onDeleteFolder = { folder ->
+                        viewModel.deleteFolder(folder)
+                    },
+                    onAddCard = { front, back, hint, answers, folderId ->
+                        viewModel.addCard(screen.labelId, front, back, hint, answers, folderId)
+                    },
+                    onUpdateCard = { card, front, back, hint, answers ->
+                        viewModel.updateCard(card, front, back, hint, answers)
                     },
                     onDeleteCard = { card ->
                         viewModel.deleteCard(card)
@@ -568,11 +497,12 @@ fun FlipdeckApp(
                 SearchScreen(
                     allCards = allCards,
                     initialFilter = screen.initialFilter,
-                    hintsEnabled = settings.hintsEnabled,
+                    hintsEnabled = true,
+                    advancedFlashcardsEnabled = true,
                     onBack = { currentScreen = screen.returnTo },
                     onToggleFavorite = { card -> viewModel.toggleFavorite(card) },
-                    onUpdateCard = { card, front, back, hint ->
-                        viewModel.updateCard(card, front, back, hint)
+                    onUpdateCard = { card, front, back, hint, answers ->
+                        viewModel.updateCard(card, front, back, hint, answers)
                     },
                     onStudyFavorites = {
                         viewModel.startStudySession(StudySource.FavoriteCards)
@@ -588,8 +518,10 @@ fun FlipdeckApp(
             is AppScreen.Study -> {
                 StudyScreen(
                     state = studyState,
-                    hintsEnabled = settings.hintsEnabled,
-                    spacedRepetitionEnabled = settings.spacedRepetitionEnabled,
+                    hintsEnabled = true,
+                    spacedRepetitionEnabled = true,
+                    advancedFlashcardsEnabled = true,
+                    reverseFlashcardsEnabled = settings.reverseFlashcardsEnabled,
                     onFlipCard = { viewModel.flipCard() },
                     onRateCard = { rating -> viewModel.rateCurrentCard(rating) },
                     onToggleFavorite = { card -> viewModel.toggleFavorite(card) },
@@ -604,6 +536,8 @@ fun FlipdeckApp(
             is AppScreen.Settings -> {
                 SettingsScreen(
                     settings = settings,
+                    onAdvancedAnalyticsToggle = { viewModel.setAdvancedAnalyticsEnabled(it) },
+                    onUnlockAdvancedSettings = { viewModel.setAdvancedSettingsUnlocked(true) },
                     onThemeModeChange = { viewModel.setThemeMode(it) },
                     onShuffleChange = { viewModel.setShuffleEnabled(it) },
                     onCardsPerSessionChange = { viewModel.setCardsPerSession(it) },
@@ -632,19 +566,13 @@ fun FlipdeckApp(
                             )
                         }
                     },
-                    onHintsToggle = { viewModel.setHintsEnabled(it) },
-                    onSpacedRepetitionToggle = { viewModel.setSpacedRepetitionEnabled(it) },
-                    onStreaksToggle = { viewModel.setStreaksEnabled(it) },
-                    onAchievementsToggle = { viewModel.setAchievementsEnabled(it) },
-                    onInsightsToggle = { viewModel.setInsightsEnabled(it) },
-                    onShowStudyTabToggle = { viewModel.setShowStudyTab(it) },
-                    onShowAnalyticsTabToggle = { viewModel.setShowAnalyticsTab(it) },
-                    onHomeShowStreakToggle = { viewModel.setHomeShowStreak(it) },
-                    onHomeShowContinueCardToggle = { viewModel.setHomeShowContinueCard(it) },
-                    onHomeShowTodayActivityToggle = { viewModel.setHomeShowTodayActivity(it) },
-                    onHomeShowRecentDecksToggle = { viewModel.setHomeShowRecentDecks(it) },
-                    onHomeShowSmartShortcutsToggle = { viewModel.setHomeShowSmartShortcuts(it) },
-                    onHomeShowAttentionDecksToggle = { viewModel.setHomeShowAttentionDecks(it) },
+                    onReverseFlashcardsToggle = { viewModel.setReverseFlashcardsEnabled(it) },
+                    onImportClick = launchImport,
+                    onExportClick = launchExport,
+                    onOpenAiGuide = {
+                        currentScreen = AppScreen.JsonGuide(returnTo = screen)
+                    },
+                    onOpenGuide = { showGuideOverlay = true },
                     onResetAllProgress = { viewModel.resetAllProgress() },
                     onDeleteAllData = { viewModel.deleteAllData() },
                     onBack = { currentScreen = screen.returnTo }
@@ -653,7 +581,6 @@ fun FlipdeckApp(
 
             is AppScreen.JsonGuide -> {
                 JsonGuideScreen(
-                    initialTab = screen.initialTab,
                     onBack = { currentScreen = screen.returnTo },
                     onImportJsonClick = launchImport,
                     onDownloadSampleJson = launchDownloadSample,
@@ -661,18 +588,13 @@ fun FlipdeckApp(
                 )
             }
 
-            is AppScreen.Awards -> {
+            is AppScreen.Analytics -> {
                 ProgressScreen(
                     overall = overallProgress,
                     streak = streakSummary,
                     analytics = analytics,
-                    achievements = achievements,
                     dailyGoal = settings.dailyGoal,
-                    graceDayEnabled = settings.graceDayEnabled,
-                    initialSection = AnalyticsSection.AWARDS,
-                    insightsEnabled = settings.insightsEnabled,
-                    streaksEnabled = settings.streaksEnabled,
-                    achievementsEnabled = settings.achievementsEnabled,
+                    initialSection = AnalyticsSection.OVERVIEW,
                     onOpenLabelProgress = { labelId ->
                         currentScreen = AppScreen.LabelProgress(
                             labelId = labelId,
@@ -686,6 +608,34 @@ fun FlipdeckApp(
         }
     }
 
+    // Quick floating notification banner for streak milestones and unlocked achievements
+    val bannerTitle = when (val event = celebration) {
+        is CelebrationEvent.Milestone -> "${event.days}-day streak milestone!"
+        is CelebrationEvent.Achievements -> if (event.items.size == 1) {
+            "Achievement unlocked"
+        } else {
+            "${event.items.size} achievements unlocked"
+        }
+        null -> ""
+    }
+    val bannerSubtitle = when (val event = celebration) {
+        is CelebrationEvent.Milestone -> "Keep up the steady study rhythm."
+        is CelebrationEvent.Achievements -> event.items.joinToString(" · ") { it.definition.title }
+        null -> ""
+    }
+    AchievementNotificationBanner(
+        visible = celebration != null,
+        title = bannerTitle,
+        subtitle = bannerSubtitle,
+        isMilestone = celebration is CelebrationEvent.Milestone,
+        onDismiss = { viewModel.clearCelebration() },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    )
+    }
+
     importPreview?.let { preview ->
         JsonImportPreviewDialog(
             preview = preview,
@@ -694,32 +644,6 @@ fun FlipdeckApp(
                 viewModel.confirmImportPreview(targetMode, duplicateMode)
             }
         )
-    }
-
-    when (val event = celebration) {
-        is CelebrationEvent.Milestone -> {
-            if (settings.streaksEnabled) {
-                MilestoneCelebrationDialog(
-                    days = event.days,
-                    onDismiss = { viewModel.clearCelebration() }
-                )
-            } else {
-                LaunchedEffect(event) { viewModel.clearCelebration() }
-            }
-        }
-
-        is CelebrationEvent.Achievements -> {
-            if (settings.achievementsEnabled) {
-                AchievementUnlockDialog(
-                    achievements = event.items,
-                    onDismiss = { viewModel.clearCelebration() }
-                )
-            } else {
-                LaunchedEffect(event) { viewModel.clearCelebration() }
-            }
-        }
-
-        null -> Unit
     }
 
     FeedbackDialogs(feedback = feedback, onDismiss = { viewModel.clearFeedback() })
@@ -752,8 +676,14 @@ private fun FeedbackDialogs(
                                     feedback.summary.duplicatesSkipped
                                 )
                             )
+                            if (feedback.summary.foldersCreated > 0) {
+                                append("\nCreated ${feedback.summary.foldersCreated} folder(s).")
+                            }
                             if (feedback.summary.hintsImported > 0) {
                                 append("\nSaved ${feedback.summary.hintsImported} card hint(s).")
+                            }
+                            if (feedback.summary.multiAnswerCardsImported > 0) {
+                                append("\nSaved ${feedback.summary.multiAnswerCardsImported} multi-answer card(s).")
                             }
                         }
                     )
@@ -833,23 +763,46 @@ private fun FlipdeckBottomBar(
     selectedTab: HomeTab,
     onSelectTab: (HomeTab) -> Unit
 ) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        tabs.forEach { tab ->
-            val selected = selectedTab == tab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label
-                    )
-                },
-                label = { Text(text = tab.label, maxLines = 1) },
-                modifier = Modifier.testTag(tab.testTag)
-            )
+    androidx.compose.foundation.layout.Column {
+        androidx.compose.material3.HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            thickness = 0.8.dp
+        )
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            tonalElevation = 0.dp
+        ) {
+            tabs.forEach { tab ->
+                val selected = selectedTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.label
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.25.sp,
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+                    },
+                    colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag(tab.testTag)
+                )
+            }
         }
     }
 }
@@ -860,26 +813,45 @@ private fun FlipdeckNavigationRail(
     selectedTab: HomeTab,
     onSelectTab: (HomeTab) -> Unit
 ) {
-    NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxHeight()
-            .windowInsetsPadding(WindowInsets(0, 0, 0, 0))
-    ) {
-        tabs.forEach { tab ->
-            val selected = selectedTab == tab
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label
-                    )
-                },
-                label = { Text(tab.label, maxLines = 1) },
-                modifier = Modifier.testTag(tab.testTag)
-            )
+    androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxHeight()) {
+        NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets(0, 0, 0, 0))
+        ) {
+            tabs.forEach { tab ->
+                val selected = selectedTab == tab
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.label
+                        )
+                    },
+                    label = {
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.25.sp),
+                            maxLines = 1
+                        )
+                    },
+                    colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag(tab.testTag)
+                )
+            }
         }
+        androidx.compose.material3.VerticalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            thickness = 0.8.dp
+        )
     }
 }

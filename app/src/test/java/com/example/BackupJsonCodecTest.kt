@@ -94,7 +94,7 @@ class BackupJsonCodecTest {
     }
 
     @Test
-    fun `parse surfaces warnings for unknown keys at root label and card levels`() {
+    fun `parse surfaces warnings for unknown keys and unknown label color or icon values`() {
         val jsonWithExtras = """
             {
               "version": 1,
@@ -102,7 +102,9 @@ class BackupJsonCodecTest {
               "labels": [
                 {
                   "name": "Physics",
-                  "color": "blue",
+                  "color": "neon_rainbow",
+                  "icon": "nonexistent_icon",
+                  "customTag": "semester1",
                   "cards": [
                     {
                       "front": "Unit of force?",
@@ -117,11 +119,15 @@ class BackupJsonCodecTest {
 
         val result = BackupJsonCodec.parse(jsonWithExtras)
         assertTrue(result is BackupParseResult.Success)
-        val warnings = (result as BackupParseResult.Success).payload.warnings
-        assertEquals(3, warnings.size)
+        val payload = (result as BackupParseResult.Success).payload
+        val warnings = payload.warnings
         assertTrue(warnings.any { it.contains("exportedBy") })
-        assertTrue(warnings.any { it.contains("color") })
+        assertTrue(warnings.any { it.contains("customTag") })
         assertTrue(warnings.any { it.contains("difficultyTag") })
+        assertTrue(warnings.any { it.contains("neon_rainbow") })
+        assertTrue(warnings.any { it.contains("nonexistent_icon") })
+        assertEquals("teal", payload.labels.single().color)
+        assertEquals("menu_book", payload.labels.single().icon)
     }
 
     @Test
@@ -168,6 +174,96 @@ class BackupJsonCodecTest {
         val fixedResult = BackupJsonCodec.parse(BackupJsonCodec.SAMPLE_FIXED_JSON)
         assertTrue(fixedResult is BackupParseResult.Success)
         assertTrue((fixedResult as BackupParseResult.Success).payload.warnings.isEmpty())
+
+        val advancedResult = BackupJsonCodec.parse(BackupJsonCodec.SAMPLE_ADVANCED_JSON)
+        assertTrue(advancedResult is BackupParseResult.Success)
+        val advancedPayload = (advancedResult as BackupParseResult.Success).payload
+        assertTrue(advancedPayload.warnings.isEmpty())
+        val firstCard = advancedPayload.labels.single().cards.first()
+        assertEquals(2, firstCard.answers.size)
+        assertEquals("Germany invaded Poland.", firstCard.answers[0])
+        assertEquals("This invasion marked the beginning of World War II in Europe.", firstCard.answers[1])
+    }
+
+    @Test
+    fun `encode and parse round trips multi-answer cards in original order and omits answers for single cards`() {
+        val label = Label(id = 1L, name = "History", createdAt = 1000L)
+        val orderedAnswers = listOf(
+            "Germany invaded Poland.",
+            "This invasion marked the beginning of World War II in Europe."
+        )
+        val cards = listOf(
+            Flashcard(
+                id = 1L,
+                labelId = 1L,
+                front = "What happened on 1 September 1939?",
+                back = orderedAnswers.joinToString("\n"),
+                answersJson = Flashcard.encodeAnswersJson(orderedAnswers)
+            ),
+            Flashcard(
+                id = 2L,
+                labelId = 1L,
+                front = "Capital of France?",
+                back = "Paris"
+            )
+        )
+
+        val encoded = BackupJsonCodec.encode(listOf(label to cards))
+        assertTrue(encoded.contains("\"answers\""))
+
+        val parsed = BackupJsonCodec.parse(encoded)
+        assertTrue(parsed is BackupParseResult.Success)
+        val parsedCards = (parsed as BackupParseResult.Success).payload.labels.single().cards
+        assertEquals(orderedAnswers, parsedCards[0].answers)
+        assertEquals(orderedAnswers.joinToString("\n"), parsedCards[0].back)
+        assertTrue(parsedCards[1].answers.isEmpty())
+        assertEquals("Paris", parsedCards[1].back)
+
+        // Single-answer-only export must not contain "answers"
+        val singleOnlyEncoded = BackupJsonCodec.encode(listOf(label to listOf(cards[1])))
+        assertTrue(!singleOnlyEncoded.contains("\"answers\""))
+    }
+
+    @Test
+    fun `parse validates answers arrays and rejects invalid or empty entries`() {
+        val emptyAnswers = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q","answers":[]}]}]}"""
+        )
+        assertTrue(emptyAnswers is BackupParseResult.Error)
+        assertTrue((emptyAnswers as BackupParseResult.Error).message.contains("answers"))
+
+        val nonArrayAnswers = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q","answers":"not an array"}]}]}"""
+        )
+        assertTrue(nonArrayAnswers is BackupParseResult.Error)
+        assertTrue((nonArrayAnswers as BackupParseResult.Error).message.contains("answers"))
+
+        val blankItem = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q","answers":["Valid","   "]}]}]}"""
+        )
+        assertTrue(blankItem is BackupParseResult.Error)
+        assertTrue((blankItem as BackupParseResult.Error).message.contains("answers[1]"))
+
+        val nonStringItem = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q","answers":["Valid",42]}]}]}"""
+        )
+        assertTrue(nonStringItem is BackupParseResult.Error)
+        assertTrue((nonStringItem as BackupParseResult.Error).message.contains("answers[1]"))
+
+        val missingBoth = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q"}]}]}"""
+        )
+        assertTrue(missingBoth is BackupParseResult.Error)
+        assertTrue((missingBoth as BackupParseResult.Error).message.contains("back"))
+        assertTrue(missingBoth.message.contains("answers"))
+
+        val singleAnswerArray = BackupJsonCodec.parse(
+            """{"version":1,"labels":[{"name":"Hist","cards":[{"front":"Q","answers":["Only one"]}]}]}"""
+        )
+        assertTrue(singleAnswerArray is BackupParseResult.Success)
+        val singleCard = (singleAnswerArray as BackupParseResult.Success).payload.labels.single().cards.single()
+        assertEquals("Only one", singleCard.back)
+        assertTrue(singleCard.answers.isEmpty())
     }
 
     @Test

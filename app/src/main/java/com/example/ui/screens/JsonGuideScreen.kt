@@ -48,9 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -74,24 +71,20 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BackupJsonCodec
 import com.example.data.JsonSchemaFieldDoc
+import com.example.data.LabelStyleDefaults
 import com.example.ui.components.EditorialCard
+import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
 
-enum class JsonGuideTab(val label: String) {
-    AI_PROMPT("AI Creation Guide"),
-    SCHEMA("JSON Format Guide")
-}
-
 /**
- * Offline-first guide for BOTH:
+ * Unified offline-first screen combining:
  * 1. External AI-Assisted Flashcard Creation (ready-to-copy prompt for ChatGPT, Claude, Gemini, etc.)
- * 2. Exact JSON Format & Import documentation derived directly from [BackupJsonCodec].
+ * 2. Complete JSON Format & Import reference derived directly from [BackupJsonCodec].
  * Zero network calls, zero API keys.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun JsonGuideScreen(
-    initialTab: JsonGuideTab = JsonGuideTab.AI_PROMPT,
     onBack: () -> Unit,
     onImportJsonClick: () -> Unit,
     onDownloadSampleJson: () -> Unit,
@@ -100,18 +93,27 @@ fun JsonGuideScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     // Local prompt customization (pure string formatting, 100% offline)
     var topicHint by remember { mutableStateOf("") }
     var cardCountOption by remember { mutableStateOf("10–15") }
     var includeHintsInPrompt by remember { mutableStateOf(true) }
+    var includeFoldersInPrompt by remember { mutableStateOf(true) }
+    var includeAdvancedInPrompt by remember { mutableStateOf(true) }
 
-    val generatedPrompt = remember(topicHint, cardCountOption, includeHintsInPrompt) {
+    val generatedPrompt = remember(
+        topicHint,
+        cardCountOption,
+        includeHintsInPrompt,
+        includeFoldersInPrompt,
+        includeAdvancedInPrompt
+    ) {
         BackupJsonCodec.buildExternalAiPrompt(
             topicHint = topicHint,
             cardCountHint = cardCountOption,
-            includeHints = includeHintsInPrompt
+            includeHints = includeHintsInPrompt,
+            includeFolders = includeFoldersInPrompt,
+            includeAdvancedAnswers = includeAdvancedInPrompt
         )
     }
 
@@ -136,11 +138,7 @@ fun JsonGuideScreen(
                 },
                 title = {
                     Text(
-                        text = if (selectedTab == JsonGuideTab.AI_PROMPT) {
-                            "AI Flashcard Creation Guide"
-                        } else {
-                            "JSON Format & Import Guide"
-                        },
+                        text = "External AI prompt",
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1
                     )
@@ -154,316 +152,359 @@ fun JsonGuideScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 8.dp,
+                    bottom = 36.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 740.dp)
             ) {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                ) {
-                    JsonGuideTab.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = JsonGuideTab.entries.size
-                            ),
-                            modifier = Modifier.testTag("json_guide_tab_${tab.name.lowercase()}")
+                item {
+                    OfflineWorkflowBanner()
+                }
+
+                item {
+                    WorkflowStepsCard()
+                }
+
+                item {
+                    EditorialCard(cornerRadius = 22.dp) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(tab.label, maxLines = 1)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Customize prompt (optional)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            OutlinedTextField(
+                                value = topicHint,
+                                onValueChange = { topicHint = it },
+                                label = { Text("Topic or subject (optional)") },
+                                placeholder = { Text("e.g. Organic chemistry reactions") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("prompt_topic_input")
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Target card count",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("5–8", "10–15", "20–30", "30–50").forEach { option ->
+                                        FilterChip(
+                                            selected = cardCountOption == option,
+                                            onClick = { cardCountOption = option },
+                                            label = { Text("$option cards") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Ask AI to include hints",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Subtle clues hidden behind \"Show Hint\"",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = includeHintsInPrompt,
+                                    onCheckedChange = { includeHintsInPrompt = it }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Ask AI to organize into folders",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Supports nested folders inside folders",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = includeFoldersInPrompt,
+                                    onCheckedChange = { includeFoldersInPrompt = it },
+                                    modifier = Modifier.testTag("prompt_include_folders_switch")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Ask AI to use multi-answer cards",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Uses \"answers\": [...] for multi-part questions",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = includeAdvancedInPrompt,
+                                    onCheckedChange = { includeAdvancedInPrompt = it },
+                                    modifier = Modifier.testTag("prompt_include_advanced_switch")
+                                )
+                            }
                         }
                     }
                 }
 
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 8.dp,
-                        bottom = 36.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    when (selectedTab) {
-                        JsonGuideTab.AI_PROMPT -> {
-                            item {
-                                OfflineWorkflowBanner()
-                            }
-
-                            item {
-                                WorkflowStepsCard()
-                            }
-
-                            item {
-                                EditorialCard(cornerRadius = 22.dp) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = "Customize prompt (optional)",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        OutlinedTextField(
-                                            value = topicHint,
-                                            onValueChange = { topicHint = it },
-                                            label = { Text("Topic or subject (optional)") },
-                                            placeholder = { Text("e.g. Organic chemistry reactions") },
-                                            singleLine = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("prompt_topic_input")
-                                        )
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(
-                                                text = "Target card count",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                listOf("5–8", "10–15", "20–30", "30–50").forEach { option ->
-                                                    FilterChip(
-                                                        selected = cardCountOption == option,
-                                                        onClick = { cardCountOption = option },
-                                                        label = { Text("$option cards") },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "Ask AI to include hints",
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = "Subtle clues hidden behind \"Show Hint\"",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Switch(
-                                                checked = includeHintsInPrompt,
-                                                onCheckedChange = { includeHintsInPrompt = it }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            item {
-                                CodeBlockCard(
-                                    title = "Ready-to-copy AI prompt",
-                                    subtitle = "Paste into ChatGPT, Claude, Gemini, or any external AI, then replace the placeholder with your notes.",
-                                    code = generatedPrompt,
-                                    primaryActionLabel = "Copy prompt",
-                                    primaryActionTag = "copy_ai_prompt_button",
-                                    onPrimaryAction = {
-                                        copyToClipboard(context, "FlipDeck AI Prompt", generatedPrompt)
-                                        onCopiedMessage("AI prompt copied. Paste it into your preferred AI tool.")
-                                    }
-                                )
-                            }
-
-                            item {
-                                CodeBlockCard(
-                                    title = "Exact JSON structure FlipDeck expects",
-                                    subtitle = "Format version 1 — supports multiple decks and optional hints.",
-                                    code = BackupJsonCodec.SAMPLE_VALID_JSON,
-                                    primaryActionLabel = "Copy example",
-                                    primaryActionTag = "copy_json_example_from_ai_button",
-                                    onPrimaryAction = {
-                                        copyToClipboard(
-                                            context,
-                                            "FlipDeck JSON Example",
-                                            BackupJsonCodec.SAMPLE_VALID_JSON
-                                        )
-                                        onCopiedMessage("Sample JSON copied to clipboard.")
-                                    },
-                                    secondaryActionLabel = "Download sample .json",
-                                    secondaryActionTag = "download_sample_json_from_ai_button",
-                                    onSecondaryAction = onDownloadSampleJson
-                                )
-                            }
-
-                            item {
-                                ImportReadyCard(onImportJsonClick = onImportJsonClick)
-                            }
+                item {
+                    CodeBlockCard(
+                        title = "Ready-to-copy AI prompt",
+                        subtitle = "Paste into ChatGPT, Claude, Gemini, or any external AI, then replace the placeholder with your notes.",
+                        code = generatedPrompt,
+                        primaryActionLabel = "Copy prompt",
+                        primaryActionTag = "copy_ai_prompt_button",
+                        onPrimaryAction = {
+                            copyToClipboard(context, "FlipDeck AI Prompt", generatedPrompt)
+                            onCopiedMessage("AI prompt copied. Paste it into your preferred AI tool.")
                         }
+                    )
+                }
 
-                        JsonGuideTab.SCHEMA -> {
-                            item {
-                                EditorialCard(cornerRadius = 22.dp) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "How FlipDeck JSON works",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "FlipDeck uses a simple UTF-8 JSON file (format version 1) to store one or more decks inside a top-level \"labels\" array. Every deck contains a \"name\" and a \"cards\" array, and every card requires \"front\" and \"back\". An optional \"hint\" field lets you add clues hidden until you tap Show Hint during study.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 6.dp, end = 6.dp, top = 8.dp)
+                    ) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                        Text(
+                            text = "JSON FORMAT REFERENCE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Schema fields, examples, and rules",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+
+                item {
+                    EditorialCard(cornerRadius = 22.dp) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "How FlipDeck JSON works",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "FlipDeck uses a simple UTF-8 JSON file (format version 1) to store one or more subject labels inside a top-level \"labels\" array. Each label can specify a \"color\" and study \"icon\", hold top-level \"cards\", and contain arbitrarily nested \"folders\" (folders inside folders). Every card requires \"front\" and either a \"back\" string or a non-empty \"answers\" array for advanced multi-answer cards.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    CodeBlockCard(
+                        title = "Complete valid example (multi-deck + hints)",
+                        subtitle = "Format version 1 — save this directly as a .json file and import it into FlipDeck.",
+                        code = BackupJsonCodec.SAMPLE_VALID_JSON,
+                        primaryActionLabel = "Copy JSON example",
+                        primaryActionTag = "copy_json_example_button",
+                        onPrimaryAction = {
+                            copyToClipboard(
+                                context,
+                                "FlipDeck JSON Example",
+                                BackupJsonCodec.SAMPLE_VALID_JSON
+                            )
+                            onCopiedMessage("Sample JSON copied to clipboard.")
+                        },
+                        secondaryActionLabel = "Download sample .json",
+                        secondaryActionTag = "download_sample_json_button",
+                        onSecondaryAction = onDownloadSampleJson
+                    )
+                }
+
+                item {
+                    CodeBlockCard(
+                        title = "Nested folders + label style example",
+                        subtitle = "Put folders inside a label's \"folders\" array, and nest subfolders inside each folder's own \"folders\" array to any depth.",
+                        code = BackupJsonCodec.SAMPLE_NESTED_FOLDERS_JSON,
+                        primaryActionLabel = "Copy example",
+                        primaryActionTag = "copy_nested_folders_json_button",
+                        onPrimaryAction = {
+                            copyToClipboard(
+                                context,
+                                "FlipDeck Nested Folders Example",
+                                BackupJsonCodec.SAMPLE_NESTED_FOLDERS_JSON
+                            )
+                            onCopiedMessage("Nested folders JSON example copied.")
+                        }
+                    )
+                }
+
+                item {
+                    LabelStyleReferenceCard()
+                }
+
+                item {
+                    CodeBlockCard(
+                        title = "Advanced multi-answer example",
+                        subtitle = "Use \"answers\" instead of (or alongside) \"back\" to store ordered answers that reveal one by one when Advanced Flashcards is enabled.",
+                        code = BackupJsonCodec.SAMPLE_ADVANCED_JSON,
+                        primaryActionLabel = "Copy example",
+                        primaryActionTag = "copy_advanced_json_example_button",
+                        onPrimaryAction = {
+                            copyToClipboard(
+                                context,
+                                "FlipDeck Advanced JSON Example",
+                                BackupJsonCodec.SAMPLE_ADVANCED_JSON
+                            )
+                            onCopiedMessage("Multi-answer JSON example copied to clipboard.")
+                        }
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "Field reference (exact schema)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                    )
+                }
+
+                item {
+                    EditorialCard(cornerRadius = 22.dp) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            BackupJsonCodec.SCHEMA_FIELDS.forEachIndexed { idx, doc ->
+                                if (idx > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
                                 }
-                            }
-
-                            item {
-                                CodeBlockCard(
-                                    title = "Complete valid example (multi-deck + hints)",
-                                    subtitle = "You can save this directly as a .json file and import it into FlipDeck.",
-                                    code = BackupJsonCodec.SAMPLE_VALID_JSON,
-                                    primaryActionLabel = "Copy JSON example",
-                                    primaryActionTag = "copy_json_example_button",
-                                    onPrimaryAction = {
-                                        copyToClipboard(
-                                            context,
-                                            "FlipDeck JSON Example",
-                                            BackupJsonCodec.SAMPLE_VALID_JSON
-                                        )
-                                        onCopiedMessage("Sample JSON copied to clipboard.")
-                                    },
-                                    secondaryActionLabel = "Download sample .json",
-                                    secondaryActionTag = "download_sample_json_button",
-                                    onSecondaryAction = onDownloadSampleJson
-                                )
-                            }
-
-                            item {
-                                Text(
-                                    text = "Field reference (exact schema)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-                                )
-                            }
-
-                            item {
-                                EditorialCard(cornerRadius = 22.dp) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        BackupJsonCodec.SCHEMA_FIELDS.forEachIndexed { idx, doc ->
-                                            if (idx > 0) {
-                                                HorizontalDivider(
-                                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                                )
-                                            }
-                                            SchemaFieldRow(doc)
-                                        }
-                                    }
-                                }
-                            }
-
-                            item {
-                                Text(
-                                    text = "Formatting rules & optional hints",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-                                )
-                            }
-
-                            item {
-                                EditorialCard(cornerRadius = 22.dp) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        RuleLine("Save as plain UTF-8 .json (no markdown ```json fences).")
-                                        RuleLine("Use straight double quotes (\") around keys and strings, with no trailing commas.")
-                                        RuleLine("Multiple decks go inside the \"labels\" array, each with its own \"name\" and \"cards\".")
-                                        RuleLine("To add a hint, include \"hint\": \"Short clue\" on any card. Omit it or set null for no hint.")
-                                        RuleLine("Optional spaced-repetition fields default cleanly to a brand-new card when omitted.")
-                                        RuleLine("Unknown extra fields are never silently hidden — FlipDeck warns you during preview.")
-                                    }
-                                }
-                            }
-
-                            item {
-                                InvalidVsFixedCard()
-                            }
-
-                            item {
-                                Text(
-                                    text = "Common mistakes to avoid",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(start = 6.dp, top = 4.dp)
-                                )
-                            }
-
-                            items(BackupJsonCodec.COMMON_MISTAKES) { (mistake, fix) ->
-                                EditorialCard(cornerRadius = 18.dp) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = mistake,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                        Text(
-                                            text = fix,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            item {
-                                CodeBlockCard(
-                                    title = "Need an external AI prompt?",
-                                    subtitle = "Copy this prompt into ChatGPT, Claude, Gemini, or another external AI.",
-                                    code = generatedPrompt,
-                                    primaryActionLabel = "Copy AI prompt",
-                                    primaryActionTag = "copy_ai_prompt_from_schema_button",
-                                    onPrimaryAction = {
-                                        copyToClipboard(context, "FlipDeck AI Prompt", generatedPrompt)
-                                        onCopiedMessage("AI prompt copied to clipboard.")
-                                    }
-                                )
-                            }
-
-                            item {
-                                ImportReadyCard(onImportJsonClick = onImportJsonClick)
+                                SchemaFieldRow(doc)
                             }
                         }
                     }
+                }
+
+                item {
+                    Text(
+                        text = "Formatting rules & optional hints",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                    )
+                }
+
+                item {
+                    EditorialCard(cornerRadius = 22.dp) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RuleLine("Save as plain UTF-8 .json (no markdown ```json fences).")
+                            RuleLine("Use straight double quotes (\") around keys and strings, with no trailing commas.")
+                            RuleLine("Multiple labels go inside the \"labels\" array, each with \"name\", optional \"color\" and \"icon\", plus \"cards\" and/or \"folders\".")
+                            RuleLine("Create folders inside folders by adding a child \"folders\" array inside any folder object (supports unlimited nesting).")
+                            RuleLine("To add a hint, include \"hint\": \"Short clue\" on any card. Omit it or set null for no hint.")
+                            RuleLine("For advanced multi-answer cards, provide \"answers\": [\"Answer 1\", \"Answer 2\"] with at least one non-empty string. All answers belong to one flashcard.")
+                            RuleLine("Optional spaced-repetition fields default cleanly to a brand-new card when omitted.")
+                            RuleLine("Unknown extra fields are never silently hidden — FlipDeck warns you during preview.")
+                        }
+                    }
+                }
+
+                item {
+                    InvalidVsFixedCard()
+                }
+
+                item {
+                    Text(
+                        text = "Common mistakes to avoid",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+                    )
+                }
+
+                items(BackupJsonCodec.COMMON_MISTAKES) { (mistake, fix) ->
+                    EditorialCard(cornerRadius = 18.dp) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = mistake,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = fix,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    ImportReadyCard(onImportJsonClick = onImportJsonClick)
                 }
             }
         }
@@ -831,6 +872,101 @@ private fun ImportReadyCard(onImportJsonClick: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Select JSON file to import")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabelStyleReferenceCard() {
+    EditorialCard(cornerRadius = 22.dp) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Label color & study icon keys",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Use these exact keys in \"labels[].color\" and \"labels[].icon\" when prompting an offline AI. Unknown keys safely fall back to Teal and Reading with a preview warning.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Colors",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LabelStyleDefaults.COLORS.forEach { option ->
+                    val swatch = LabelStyleUi.resolveColor(option.key)
+                    Surface(
+                        shape = CircleShape,
+                        color = swatch.copy(alpha = 0.14f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                            )
+                            Text(
+                                text = option.key,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = "Popular study icons",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val featuredIcons = remember {
+                LabelStyleDefaults.ICONS.filter { it.category == "Study" || it.category == "STEM" }.take(20)
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                featuredIcons.forEach { option ->
+                    val vector = LabelStyleUi.resolveIcon(option.key)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = vector,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = option.key,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
     }

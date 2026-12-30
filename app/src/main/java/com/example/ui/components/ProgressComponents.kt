@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -37,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,15 +51,21 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Quiet surface container with subtle hairline border used sparingly for focal groups.
+ * Refined elevated cotton-paper (light) or warm espresso (dark) surface container.
+ * Uses subtle depth instead of heavy uniform borders across every section.
  */
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 18.dp,
     tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = 0.dp,
+    shadowElevation: Dp = if (LocalStudyColors.current.isDark) 0.dp else 1.5.dp,
+    border: BorderStroke? = if (LocalStudyColors.current.isDark) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+    } else {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    },
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -74,17 +84,95 @@ fun EditorialCard(
         color = containerColor,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
-        )
+        border = border
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
 /**
- * Consistent section label with optional trailing action text.
+ * Borderless tonal plane for secondary groups so screens breathe without card clutter.
+ */
+@Composable
+fun TonalPanel(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    cornerRadius: Dp = 18.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val baseMod = if (onClick != null) {
+        modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier
+    }
+
+    Surface(
+        modifier = baseMod,
+        shape = shape,
+        color = containerColor
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/**
+ * Tactile bookbinding-inspired card with a colored vertical spine edge, giving
+ * each deck/label unmistakable physical presence.
+ */
+@Composable
+fun SpineDeckCard(
+    spineColor: Color,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
+    spineWidth: Dp = 6.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit
+) {
+    val isDark = LocalStudyColors.current.isDark
+    val shape = RoundedCornerShape(cornerRadius)
+    val clickMod = if (onClick != null) {
+        modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier
+    }
+
+    Surface(
+        modifier = clickMod,
+        shape = shape,
+        color = containerColor,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        border = if (isDark) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        } else {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(spineWidth)
+                    .fillMaxHeight()
+                    .background(spineColor)
+            )
+            content()
+        }
+    }
+}
+
+/**
+ * Editorial section label with optional trailing action.
  */
 @Composable
 fun SectionHeading(
@@ -171,7 +259,7 @@ fun GoalRing(
 }
 
 /**
- * Compact KPI statistic card with tabular numerals and optional accent icon.
+ * Tonal KPI statistic tile with tabular numerals, subtle top accent tick, and icon.
  */
 @Composable
 fun KpiStatTile(
@@ -181,57 +269,81 @@ fun KpiStatTile(
     subtext: String? = null,
     icon: ImageVector? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
-    accentContainer: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    accentContainer: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
 ) {
-    EditorialCard(
+    val isDark = LocalStudyColors.current.isDark
+    Surface(
         modifier = modifier,
-        cornerRadius = 14.dp
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+        border = if (isDark) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        } else {
+            null
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .width(18.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
                 )
                 if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor.copy(alpha = 0.85f),
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accentContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFeatureSettings = "tnum"
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtext.isNullOrBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = subtext,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtext.isNullOrBlank()) {
+                    Text(
+                        text = subtext,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -246,7 +358,7 @@ fun MasteryProgressBar(
     learningCount: Int,
     newCount: Int,
     modifier: Modifier = Modifier,
-    height: Dp = 10.dp
+    height: Dp = 8.dp
 ) {
     val studyColors = LocalStudyColors.current
     val total = (knownCount + learningCount + newCount).coerceAtLeast(0)
@@ -281,7 +393,7 @@ fun MasteryProgressBar(
                     modifier = Modifier
                         .weight(newCount.toFloat())
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 )
             }
         }
@@ -289,7 +401,7 @@ fun MasteryProgressBar(
 }
 
 /**
- * Compact pill showing a card's current learning status (New, Learning, Known).
+ * Compact badge showing a card's current learning status (New, Learning, Known).
  */
 @Composable
 fun CardStatusBadge(status: CardStatus) {
@@ -315,14 +427,14 @@ fun CardStatusBadge(status: CardStatus) {
     }
 
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(6.dp),
         color = containerColor
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
 }
@@ -343,7 +455,7 @@ fun StatusLegendItem(
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(2.dp))
                 .background(color)
         )
         Text(

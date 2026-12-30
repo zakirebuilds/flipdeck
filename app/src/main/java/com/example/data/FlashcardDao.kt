@@ -21,13 +21,16 @@ interface FlashcardDao {
             labels.id,
             labels.name,
             labels.createdAt,
+            labels.colorKey,
+            labels.iconKey,
             COUNT(flashcards.id) AS cardCount,
             COALESCE(SUM(CASE WHEN flashcards.status = 'new' THEN 1 ELSE 0 END), 0) AS newCount,
             COALESCE(SUM(CASE WHEN flashcards.status = 'learning' THEN 1 ELSE 0 END), 0) AS learningCount,
             COALESCE(SUM(CASE WHEN flashcards.status = 'known' THEN 1 ELSE 0 END), 0) AS knownCount,
             COALESCE(SUM(flashcards.reviewCount), 0) AS totalReviews,
             MAX(flashcards.lastReviewedAt) AS lastReviewedAt,
-            COALESCE(SUM(CASE WHEN flashcards.nextReviewAt <= :nowMillis THEN 1 ELSE 0 END), 0) AS dueCount
+            COALESCE(SUM(CASE WHEN flashcards.nextReviewAt <= :nowMillis THEN 1 ELSE 0 END), 0) AS dueCount,
+            (SELECT COUNT(*) FROM folders WHERE folders.labelId = labels.id) AS folderCount
         FROM labels
         LEFT JOIN flashcards ON labels.id = flashcards.labelId
         GROUP BY labels.id
@@ -68,7 +71,7 @@ interface FlashcardDao {
 
     @Query(
         """
-        SELECT flashcards.*, labels.name AS labelName
+        SELECT flashcards.*, labels.name AS labelName, labels.colorKey AS labelColorKey, labels.iconKey AS labelIconKey
         FROM flashcards
         INNER JOIN labels ON flashcards.labelId = labels.id
         ORDER BY flashcards.createdAt DESC
@@ -78,7 +81,7 @@ interface FlashcardDao {
 
     @Query(
         """
-        SELECT flashcards.*, labels.name AS labelName
+        SELECT flashcards.*, labels.name AS labelName, labels.colorKey AS labelColorKey, labels.iconKey AS labelIconKey
         FROM flashcards
         INNER JOIN labels ON flashcards.labelId = labels.id
         WHERE flashcards.isFavorite = 1
@@ -89,7 +92,7 @@ interface FlashcardDao {
 
     @Query(
         """
-        SELECT flashcards.*, labels.name AS labelName
+        SELECT flashcards.*, labels.name AS labelName, labels.colorKey AS labelColorKey, labels.iconKey AS labelIconKey
         FROM flashcards
         INNER JOIN labels ON flashcards.labelId = labels.id
         WHERE flashcards.lapseCount > 0 OR flashcards.status = 'learning'
@@ -241,6 +244,54 @@ interface FlashcardDao {
 
     @Query("DELETE FROM study_sessions")
     suspend fun deleteAllStudySessions()
+
+    // Folder queries for unlimited nested folders inside labels
+    @Query("SELECT * FROM folders WHERE labelId = :labelId ORDER BY name COLLATE NOCASE ASC, createdAt ASC")
+    fun getFoldersForLabel(labelId: Long): Flow<List<Folder>>
+
+    @Query("SELECT * FROM folders WHERE labelId = :labelId ORDER BY name COLLATE NOCASE ASC, createdAt ASC")
+    suspend fun getFoldersForLabelOnce(labelId: Long): List<Folder>
+
+    @Query("SELECT * FROM folders ORDER BY labelId ASC, parentFolderId ASC, createdAt ASC")
+    suspend fun getAllFoldersOnce(): List<Folder>
+
+    @Query("SELECT * FROM folders WHERE id = :folderId LIMIT 1")
+    suspend fun getFolderByIdOnce(folderId: Long): Folder?
+
+    @Query(
+        """
+        SELECT * FROM folders
+        WHERE labelId = :labelId
+          AND ((:parentFolderId IS NULL AND parentFolderId IS NULL) OR parentFolderId = :parentFolderId)
+          AND LOWER(TRIM(name)) = LOWER(TRIM(:name))
+        LIMIT 1
+        """
+    )
+    suspend fun findFolderByName(labelId: Long, parentFolderId: Long?, name: String): Folder?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertFolder(folder: Folder): Long
+
+    @Update
+    suspend fun updateFolder(folder: Folder)
+
+    @Delete
+    suspend fun deleteFolder(folder: Folder)
+
+    @Query("DELETE FROM folders")
+    suspend fun deleteAllFolders()
+
+    @Query("SELECT id FROM flashcards WHERE folderId IN (:folderIds)")
+    suspend fun getCardIdsByFolderIds(folderIds: List<Long>): List<Long>
+
+    @Query("DELETE FROM flashcards WHERE folderId IN (:folderIds)")
+    suspend fun deleteCardsByFolderIds(folderIds: List<Long>)
+
+    @Query("DELETE FROM review_logs WHERE cardId IN (:cardIds)")
+    suspend fun deleteReviewLogsByCardIds(cardIds: List<Long>)
+
+    @Query("SELECT * FROM flashcards WHERE folderId IN (:folderIds) ORDER BY createdAt ASC")
+    suspend fun getCardsByFolderIdsOnce(folderIds: List<Long>): List<Flashcard>
 
     // Achievement unlock queries
     @Query("SELECT * FROM achievement_unlocks")

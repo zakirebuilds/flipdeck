@@ -62,6 +62,7 @@ import com.example.data.FlashcardWithLabel
 import com.example.ui.components.CardEditorDialog
 import com.example.ui.components.CardStatusBadge
 import com.example.ui.components.EditorialCard
+import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
 
 enum class SearchFilter {
@@ -81,10 +82,11 @@ fun SearchScreen(
     initialFilter: SearchFilter = SearchFilter.ALL,
     onBack: () -> Unit,
     onToggleFavorite: (Flashcard) -> Unit,
-    onUpdateCard: (Flashcard, String, String, String?) -> Unit,
+    onUpdateCard: (Flashcard, String, String, String?, List<String>?) -> Unit,
     onStudyFavorites: () -> Unit,
     onStudyDifficult: () -> Unit,
-    hintsEnabled: Boolean = true
+    hintsEnabled: Boolean = true,
+    advancedFlashcardsEnabled: Boolean = false
 ) {
     BackHandler(onBack = onBack)
 
@@ -299,6 +301,7 @@ fun SearchScreen(
                         ) { item ->
                             SearchResultCard(
                                 item = item,
+                                showMultiAnswers = advancedFlashcardsEnabled && item.card.isMultiAnswer,
                                 onToggleFavorite = { onToggleFavorite(item.card) },
                                 onEdit = { cardToEdit = item.card }
                             )
@@ -315,11 +318,13 @@ fun SearchScreen(
             confirmLabel = stringResource(R.string.save),
             initialFront = card.front,
             initialBack = card.back,
+            initialAnswers = card.answerList,
             initialHint = card.hint.orEmpty(),
             showHintField = hintsEnabled,
+            advancedModeEnabled = advancedFlashcardsEnabled,
             onDismiss = { cardToEdit = null },
-            onConfirm = { front, back, hint ->
-                onUpdateCard(card, front, back, hint)
+            onConfirm = { front, back, hint, answers ->
+                onUpdateCard(card, front, back, hint, answers)
                 cardToEdit = null
             }
         )
@@ -329,6 +334,7 @@ fun SearchScreen(
 @Composable
 private fun SearchResultCard(
     item: FlashcardWithLabel,
+    showMultiAnswers: Boolean,
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -351,18 +357,31 @@ private fun SearchResultCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    val labelColor = LabelStyleUi.resolveColor(item.labelColorKey)
+                    val labelIcon = LabelStyleUi.resolveIcon(item.labelIconKey)
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = labelColor.copy(alpha = 0.14f)
                     ) {
-                        Text(
-                            text = item.labelName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        ) {
+                            Icon(
+                                imageVector = labelIcon,
+                                contentDescription = null,
+                                tint = labelColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = item.labelName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -372,7 +391,11 @@ private fun SearchResultCard(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = card.back,
+                        text = if (showMultiAnswers) {
+                            card.answerList.mapIndexed { idx, ans -> "${idx + 1}. $ans" }.joinToString("\n")
+                        } else {
+                            card.back
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

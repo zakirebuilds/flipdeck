@@ -16,13 +16,35 @@ data class BackupCard(
     val repetitions: Int = 0,
     val nextReviewAt: Long = 0L,
     val lapseCount: Int = 0,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val answers: List<String> = emptyList()
 )
+
+data class BackupFolder(
+    val name: String,
+    val cards: List<BackupCard> = emptyList(),
+    val folders: List<BackupFolder> = emptyList()
+) {
+    val totalCardCount: Int
+        get() = cards.size + folders.sumOf { it.totalCardCount }
+
+    val totalFolderCount: Int
+        get() = folders.size + folders.sumOf { it.totalFolderCount }
+}
 
 data class BackupLabel(
     val name: String,
-    val cards: List<BackupCard>
-)
+    val cards: List<BackupCard> = emptyList(),
+    val color: String? = null,
+    val icon: String? = null,
+    val folders: List<BackupFolder> = emptyList()
+) {
+    val totalCardCount: Int
+        get() = cards.size + folders.sumOf { it.totalCardCount }
+
+    val totalFolderCount: Int
+        get() = folders.size + folders.sumOf { it.totalFolderCount }
+}
 
 data class BackupPayload(
     val version: Int,
@@ -44,7 +66,9 @@ data class ImportSummary(
     val labelsCreated: Int,
     val cardsImported: Int,
     val duplicatesSkipped: Int,
-    val hintsImported: Int = 0
+    val hintsImported: Int = 0,
+    val multiAnswerCardsImported: Int = 0,
+    val foldersCreated: Int = 0
 )
 
 data class JsonSchemaFieldDoc(
@@ -57,18 +81,22 @@ data class JsonSchemaFieldDoc(
 
 /**
  * Encodes and strictly validates FlipDeck JSON backups (format version 1).
- * Extra progress, hint, spaced-repetition, and favorite fields are exported when present
- * and optional on import. Unknown fields are surfaced as warnings instead of silently dropped.
+ * Supports optional label colors & icons, unlimited recursive folders, advanced multi-answer
+ * flashcards, hints, spaced-repetition fields, and favorite flags while remaining fully
+ * backward-compatible with older version 1 files.
  */
 object BackupJsonCodec {
 
     const val SUPPORTED_VERSION = 1
+    private const val MAX_FOLDER_DEPTH = 64
 
     private val ROOT_KEYS = setOf("version", "labels")
-    private val LABEL_KEYS = setOf("name", "cards")
+    private val LABEL_KEYS = setOf("name", "color", "icon", "cards", "folders")
+    private val FOLDER_KEYS = setOf("name", "cards", "folders")
     private val CARD_KEYS = setOf(
         "front",
         "back",
+        "answers",
         "hint",
         "status",
         "reviewCount",
@@ -94,21 +122,63 @@ object BackupJsonCodec {
             type = "Array<Object>",
             required = true,
             defaultValue = "[]",
-            description = "List of decks (labels) to import. Each object represents one deck."
+            description = "List of labels (subjects/decks) to import. Each object represents one label."
         ),
         JsonSchemaFieldDoc(
             path = "labels[].name",
             type = "String",
             required = true,
             defaultValue = "—",
-            description = "Non-empty name of the deck (e.g. \"Biology — Cells\")."
+            description = "Non-empty name of the label (e.g. \"History\")."
+        ),
+        JsonSchemaFieldDoc(
+            path = "labels[].color",
+            type = "String",
+            required = false,
+            defaultValue = "\"teal\"",
+            description = "Optional color key used across Decks and Analytics: ${LabelStyleDefaults.COLOR_KEYS.joinToString(", ")}."
+        ),
+        JsonSchemaFieldDoc(
+            path = "labels[].icon",
+            type = "String",
+            required = false,
+            defaultValue = "\"menu_book\"",
+            description = "Optional study icon key (e.g. account_balance, science, calculate, code, translate, medical_services, palette, music_note, gavel, school)."
         ),
         JsonSchemaFieldDoc(
             path = "labels[].cards",
             type = "Array<Object>",
-            required = true,
+            required = false,
             defaultValue = "[]",
-            description = "List of flashcards belonging to that deck."
+            description = "Flashcards stored directly at the top level of the label. May be omitted when \"folders\" is provided."
+        ),
+        JsonSchemaFieldDoc(
+            path = "labels[].folders",
+            type = "Array<Object>",
+            required = false,
+            defaultValue = "[]",
+            description = "Optional list of folders inside this label. Each folder can hold \"cards\" and nested \"folders\" recursively."
+        ),
+        JsonSchemaFieldDoc(
+            path = "folders[].name",
+            type = "String",
+            required = true,
+            defaultValue = "—",
+            description = "Non-empty folder name (e.g. \"World War II\")."
+        ),
+        JsonSchemaFieldDoc(
+            path = "folders[].cards",
+            type = "Array<Object>",
+            required = false,
+            defaultValue = "[]",
+            description = "Flashcards directly inside this folder."
+        ),
+        JsonSchemaFieldDoc(
+            path = "folders[].folders",
+            type = "Array<Object>",
+            required = false,
+            defaultValue = "[]",
+            description = "Subfolders nested inside this folder. Repeat this structure for as many nested levels as needed."
         ),
         JsonSchemaFieldDoc(
             path = "cards[].front",
@@ -120,16 +190,23 @@ object BackupJsonCodec {
         JsonSchemaFieldDoc(
             path = "cards[].back",
             type = "String",
-            required = true,
-            defaultValue = "—",
-            description = "Answer or explanation shown after flipping. Must be non-empty."
+            required = false,
+            defaultValue = "Joined answers",
+            description = "Single answer or explanation shown after flipping. Required unless a non-empty \"answers\" array is provided."
+        ),
+        JsonSchemaFieldDoc(
+            path = "cards[].answers",
+            type = "Array<String>",
+            required = false,
+            defaultValue = "omitted",
+            description = "Optional ordered list of multiple answers for an advanced flashcard. Studied as one card with individual reveal tiles."
         ),
         JsonSchemaFieldDoc(
             path = "cards[].hint",
             type = "String or null",
             required = false,
             defaultValue = "null",
-            description = "Optional clue hidden behind \"Show Hint\" during study. Omit or use null when not needed."
+            description = "Optional clue hidden behind \"Show Hint\" during study."
         ),
         JsonSchemaFieldDoc(
             path = "cards[].status",
@@ -201,32 +278,60 @@ object BackupJsonCodec {
           "version": 1,
           "labels": [
             {
-              "name": "Biology — Cell Basics",
+              "name": "Biology",
+              "color": "emerald",
+              "icon": "biotech",
               "cards": [
                 {
                   "front": "Which organelle generates most of a cell's ATP?",
                   "back": "The mitochondrion, through cellular respiration.",
                   "hint": "Often nicknamed the powerhouse of the cell."
-                },
+                }
+              ],
+              "folders": [
                 {
-                  "front": "What is the role of ribosomes?",
-                  "back": "They synthesize proteins by translating mRNA.",
-                  "hint": "Found freely in the cytoplasm or on rough ER.",
-                  "isFavorite": true
+                  "name": "Cell Structure",
+                  "cards": [
+                    {
+                      "front": "What is the role of ribosomes?",
+                      "back": "They synthesize proteins by translating mRNA.",
+                      "isFavorite": true
+                    }
+                  ]
                 }
               ]
-            },
+            }
+          ]
+        }
+    """.trimIndent()
+
+    val SAMPLE_NESTED_FOLDERS_JSON: String = """
+        {
+          "version": 1,
+          "labels": [
             {
-              "name": "Spanish — Everyday Phrases",
-              "cards": [
+              "name": "History",
+              "color": "amber",
+              "icon": "account_balance",
+              "cards": [],
+              "folders": [
                 {
-                  "front": "Buenos días",
-                  "back": "Good morning",
-                  "hint": "Literally: good days."
-                },
-                {
-                  "front": "Muchas gracias",
-                  "back": "Thank you very much"
+                  "name": "20th Century",
+                  "cards": [],
+                  "folders": [
+                    {
+                      "name": "World War II",
+                      "cards": [
+                        {
+                          "front": "What happened on 1 September 1939?",
+                          "answers": [
+                            "Germany invaded Poland.",
+                            "This invasion marked the start of World War II in Europe."
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
@@ -257,6 +362,8 @@ object BackupJsonCodec {
           "labels": [
             {
               "name": "Biology",
+              "color": "emerald",
+              "icon": "biotech",
               "cards": [
                 {
                   "front": "What is mitosis?",
@@ -269,15 +376,45 @@ object BackupJsonCodec {
         }
     """.trimIndent()
 
+    val SAMPLE_ADVANCED_JSON: String = """
+        {
+          "version": 1,
+          "labels": [
+            {
+              "name": "World History",
+              "color": "coral",
+              "icon": "account_balance",
+              "cards": [
+                {
+                  "front": "What happened on 1 September 1939?",
+                  "answers": [
+                    "Germany invaded Poland.",
+                    "This invasion marked the beginning of World War II in Europe."
+                  ]
+                },
+                {
+                  "front": "Name the three main branches of a republic.",
+                  "answers": [
+                    "Executive",
+                    "Legislative",
+                    "Judicial"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+    """.trimIndent()
+
     val COMMON_MISTAKES: List<Pair<String, String>> = listOf(
         "Using \"decks\" or \"title\" instead of \"labels\" and \"name\"" to
-            "FlipDeck expects a top-level \"labels\" array where each deck uses \"name\" and \"cards\".",
+            "FlipDeck expects a top-level \"labels\" array where each label uses \"name\", optional \"color\"/\"icon\", and \"cards\" and/or \"folders\".",
+        "Putting \"folder\": \"Name\" as a string instead of a \"folders\" array" to
+            "To create folders or nested folders, add a \"folders\" array containing objects with \"name\", \"cards\", and optional child \"folders\".",
         "Omitting \"version\": 1 or quoting it as \"1\"" to
             "Always include \"version\": 1 as a number (not text).",
-        "Leaving out \"back\" or using blank text" to
-            "Every card must have non-empty strings for both \"front\" and \"back\".",
-        "Trailing commas or smart quotes from rich-text editors" to
-            "Standard JSON allows straight double quotes (\") only and forbids trailing commas after the last item.",
+        "Leaving out both \"back\" and \"answers\", or using empty text" to
+            "Every card must have a non-empty \"front\" and either a non-empty \"back\" string or a non-empty \"answers\" array of strings.",
         "Saving markdown fences (```json) inside the file" to
             "When copying from an external AI, save only the raw JSON starting with { and ending with }."
     )
@@ -285,7 +422,9 @@ object BackupJsonCodec {
     fun buildExternalAiPrompt(
         topicHint: String = "",
         cardCountHint: String = "10–15",
-        includeHints: Boolean = true
+        includeHints: Boolean = true,
+        includeFolders: Boolean = true,
+        includeAdvancedAnswers: Boolean = true
     ): String {
         val topicLine = if (topicHint.isBlank()) {
             "Use the study notes or material I paste below."
@@ -297,8 +436,49 @@ object BackupJsonCodec {
         } else {
             "- Omit the \"hint\" field unless specifically helpful."
         }
+        val folderRule = if (includeFolders) {
+            """
+            - Organize subtopics into "folders" inside each label, and nest subfolders inside "folders" whenever a chapter has smaller units.
+            - Put cards belonging directly to a label in "labels[].cards", and cards belonging to a folder inside that folder's "cards" array.
+            """.trimIndent()
+        } else {
+            "- Put all cards inside \"labels[].cards\" (folders are optional)."
+        }
+        val advancedRule = if (includeAdvancedAnswers) {
+            "- For multi-part questions, use \"answers\": [\"First point.\", \"Second point.\"] instead of stuffing everything into \"back\". Each card remains ONE flashcard whose answers are revealed individually."
+        } else {
+            "- Use a single concise \"back\" string per card."
+        }
+        val foldersSnippet = if (includeFolders) {
+            """,
+      "folders": [
+        {
+          "name": "Chapter 1",
+          "cards": [
+            {
+              "front": "Question inside Chapter 1",
+              "back": "Concise answer"
+            }
+          ],
+          "folders": [
+            {
+              "name": "Section 1.1",
+              "cards": [
+                {
+                  "front": "Question inside nested subfolder",
+                  ${if (includeAdvancedAnswers) "\"answers\": [\"Key point 1.\", \"Key point 2.\"]" else "\"back\": \"Concise answer\""}
+                }
+              ]
+            }
+          ]
+        }
+      ]"""
+        } else {
+            ""
+        }
+
         return """
-You are a flashcard generator creating a valid JSON file for the FlipDeck Android app.
+You are a flashcard generator creating a valid JSON file for the offline FlipDeck Android app.
 $topicLine
 
 Return ONLY raw, valid JSON (no markdown code fences, no commentary before or after).
@@ -307,26 +487,29 @@ Use this exact schema (format version 1):
   "version": 1,
   "labels": [
     {
-      "name": "Deck Name",
+      "name": "Subject Label Name",
+      "color": "indigo",
+      "icon": "school",
       "cards": [
         {
           "front": "Clear, focused question or term",
-          "back": "Concise, accurate answer"${if (includeHints) ",\n          \"hint\": \"Optional subtle clue that does not reveal the answer\"" else ""}
+          "back": "Concise, accurate answer"${if (includeHints) ",\n          \"hint\": \"Optional subtle clue\"" else ""}
         }
-      ]
+      ]$foldersSnippet
     }
   ]
 }
 
 Rules:
 - "version" MUST be the integer 1.
-- Top-level key MUST be "labels" (an array of deck objects).
-- Each deck object MUST have "name" (non-empty string) and "cards" (array of card objects).
-- Each card object MUST have non-empty strings for "front" and "back".
+- Top-level key MUST be "labels" (an array of label objects).
+- Each label can include optional "color" from: ${LabelStyleDefaults.COLOR_KEYS.joinToString(", ")}.
+- Each label can include optional "icon" from study icons such as: account_balance (History), science (Science), biotech (Biology), calculate (Math), code (Coding), translate (Languages), menu_book (Reading), auto_stories (Literature), public (Geography), medical_services (Medicine), psychology (Psychology), gavel (Law), business_center (Business), trending_up (Economics), palette (Art), music_note (Music), school (School), engineering (Engineering), architecture (Architecture), bolt (Physics), eco (Ecology), lightbulb (Ideas).
+$folderRule
+$advancedRule
 $hintRule
-- Create about $cardCountHint high-quality flashcards grouped logically into 1 or more decks.
-- Optional fields (omit if unsure): "status" ("new" | "learning" | "known"), "isFavorite" (true/false).
-- Do NOT include extra unknown keys, trailing commas, comments, or explanations.
+- Create about $cardCountHint high-quality flashcards grouped logically into labels and folders.
+- Do NOT include unknown keys, trailing commas, smart quotes, comments, or explanations.
 - Verify the output is strict, valid UTF-8 JSON before replying.
 
 Here is my study material:
@@ -334,44 +517,106 @@ Here is my study material:
         """.trimIndent()
     }
 
-    fun encode(labelsWithCards: List<Pair<Label, List<Flashcard>>>): String {
+    fun encode(
+        labelsWithCards: List<Pair<Label, List<Flashcard>>>,
+        allFolders: List<Folder> = emptyList()
+    ): String {
         val root = JSONObject()
         root.put("version", SUPPORTED_VERSION)
 
+        val foldersByLabel = allFolders.groupBy { it.labelId }
         val labelsArray = JSONArray()
+
         for ((label, cards) in labelsWithCards) {
             val labelObj = JSONObject()
             labelObj.put("name", label.name)
+            labelObj.put("color", LabelStyleDefaults.normalizeColorKey(label.colorKey))
+            labelObj.put("icon", LabelStyleDefaults.normalizeIconKey(label.iconKey))
 
-            val cardsArray = JSONArray()
-            for (card in cards) {
-                val cardObj = JSONObject()
-                cardObj.put("front", card.front)
-                cardObj.put("back", card.back)
-                val cleanHint = card.hint?.trim()
-                if (!cleanHint.isNullOrEmpty()) {
-                    cardObj.put("hint", cleanHint)
-                }
-                cardObj.put("status", card.cardStatus.value)
-                cardObj.put("reviewCount", card.reviewCount)
-                if (card.lastReviewedAt != null) {
-                    cardObj.put("lastReviewedAt", card.lastReviewedAt)
-                }
-                cardObj.put("easeFactor", card.easeFactor.toDouble())
-                cardObj.put("intervalDays", card.intervalDays)
-                cardObj.put("repetitions", card.repetitions)
-                cardObj.put("nextReviewAt", card.nextReviewAt)
-                cardObj.put("lapseCount", card.lapseCount)
-                cardObj.put("isFavorite", card.isFavorite)
-                cardsArray.put(cardObj)
+            val labelFolders = foldersByLabel[label.id].orEmpty()
+            val validFolderIds = labelFolders.map { it.id }.toSet()
+            val cardsByFolder = cards.groupBy { card ->
+                card.folderId?.takeIf { it in validFolderIds }
             }
 
-            labelObj.put("cards", cardsArray)
+            labelObj.put("cards", encodeCardsArray(cardsByFolder[null].orEmpty()))
+
+            val childrenByParent = labelFolders.groupBy { folder ->
+                folder.parentFolderId?.takeIf { it in validFolderIds }
+            }
+            val topLevelFolders = childrenByParent[null].orEmpty()
+            if (topLevelFolders.isNotEmpty()) {
+                labelObj.put(
+                    "folders",
+                    encodeFoldersArray(topLevelFolders, childrenByParent, cardsByFolder, depth = 0)
+                )
+            }
+
             labelsArray.put(labelObj)
         }
 
         root.put("labels", labelsArray)
         return root.toString(2)
+    }
+
+    private fun encodeFoldersArray(
+        folders: List<Folder>,
+        childrenByParent: Map<Long?, List<Folder>>,
+        cardsByFolder: Map<Long?, List<Flashcard>>,
+        depth: Int
+    ): JSONArray {
+        val array = JSONArray()
+        if (depth >= MAX_FOLDER_DEPTH) return array
+        for (folder in folders.sortedBy { it.createdAt }) {
+            val obj = JSONObject()
+            obj.put("name", folder.name)
+            obj.put("cards", encodeCardsArray(cardsByFolder[folder.id].orEmpty()))
+            val subfolders = childrenByParent[folder.id].orEmpty()
+            if (subfolders.isNotEmpty()) {
+                obj.put(
+                    "folders",
+                    encodeFoldersArray(subfolders, childrenByParent, cardsByFolder, depth + 1)
+                )
+            }
+            array.put(obj)
+        }
+        return array
+    }
+
+    private fun encodeCardsArray(cards: List<Flashcard>): JSONArray {
+        val cardsArray = JSONArray()
+        for (card in cards) {
+            val cardObj = JSONObject()
+            cardObj.put("front", card.front)
+            val answers = card.answerList
+            if (answers.size > 1) {
+                cardObj.put("back", answers.joinToString("\n"))
+                val answersArray = JSONArray()
+                for (answer in answers) {
+                    answersArray.put(answer)
+                }
+                cardObj.put("answers", answersArray)
+            } else {
+                cardObj.put("back", card.back)
+            }
+            val cleanHint = card.hint?.trim()
+            if (!cleanHint.isNullOrEmpty()) {
+                cardObj.put("hint", cleanHint)
+            }
+            cardObj.put("status", card.cardStatus.value)
+            cardObj.put("reviewCount", card.reviewCount)
+            if (card.lastReviewedAt != null) {
+                cardObj.put("lastReviewedAt", card.lastReviewedAt)
+            }
+            cardObj.put("easeFactor", card.easeFactor.toDouble())
+            cardObj.put("intervalDays", card.intervalDays)
+            cardObj.put("repetitions", card.repetitions)
+            cardObj.put("nextReviewAt", card.nextReviewAt)
+            cardObj.put("lapseCount", card.lapseCount)
+            cardObj.put("isFavorite", card.isFavorite)
+            cardsArray.put(cardObj)
+        }
+        return cardsArray
     }
 
     fun parse(rawJson: String): BackupParseResult {
@@ -413,120 +658,76 @@ Here is my study material:
         val parsedLabels = mutableListOf<BackupLabel>()
         for (i in 0 until labelsArray.length()) {
             val labelObj = labelsArray.optJSONObject(i)
-                ?: return BackupParseResult.Error("Deck at labels[$i] must be a JSON object {...}.")
+                ?: return BackupParseResult.Error("Label at labels[$i] must be a JSON object {...}.")
 
             val labelName = labelObj.optStringStrict("name")?.trim()
             if (labelName.isNullOrEmpty()) {
                 return BackupParseResult.Error(
-                    "Deck at labels[$i] is missing a non-empty string \"name\" field."
+                    "Label at labels[$i] is missing a non-empty string \"name\" field."
                 )
             }
 
-            collectUnknownKeys(labelObj, LABEL_KEYS, "deck \"$labelName\"", warnings)
+            collectUnknownKeys(labelObj, LABEL_KEYS, "label \"$labelName\"", warnings)
 
-            if (!labelObj.has("cards")) {
-                return BackupParseResult.Error("Deck \"$labelName\" is missing the required \"cards\" array.")
+            val colorResult = parseOptionalString(labelObj, "color")
+            if (!colorResult.valid) {
+                return BackupParseResult.Error("Invalid \"color\" in label \"$labelName\". Expected a string key.")
             }
-            val cardsArray = labelObj.optJSONArray("cards")
-                ?: return BackupParseResult.Error("Field \"cards\" in deck \"$labelName\" must be a JSON array [...].")
-
-            val parsedCards = mutableListOf<BackupCard>()
-            for (j in 0 until cardsArray.length()) {
-                val cardLocation = "card #${j + 1} in deck \"$labelName\""
-                val cardObj = cardsArray.optJSONObject(j)
-                    ?: return BackupParseResult.Error("$cardLocation must be a JSON object {...}.")
-
-                collectUnknownKeys(cardObj, CARD_KEYS, cardLocation, warnings)
-
-                val front = cardObj.optStringStrict("front")?.trim()
-                if (front.isNullOrEmpty()) {
-                    return BackupParseResult.Error(
-                        "Missing or invalid \"front\" string in $cardLocation."
-                    )
+            val resolvedColor = colorResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                if (!LabelStyleDefaults.isKnownColorKey(raw)) {
+                    warnings.add("Unknown color \"$raw\" on label \"$labelName\" will default to teal.")
                 }
+                LabelStyleDefaults.normalizeColorKey(raw)
+            }
 
-                val back = cardObj.optStringStrict("back")?.trim()
-                if (back.isNullOrEmpty()) {
-                    return BackupParseResult.Error(
-                        "Missing or invalid \"back\" string in $cardLocation."
-                    )
+            val iconResult = parseOptionalString(labelObj, "icon")
+            if (!iconResult.valid) {
+                return BackupParseResult.Error("Invalid \"icon\" in label \"$labelName\". Expected a string key.")
+            }
+            val resolvedIcon = iconResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                if (!LabelStyleDefaults.isKnownIconKey(raw)) {
+                    warnings.add("Unknown icon \"$raw\" on label \"$labelName\" will default to menu_book.")
                 }
+                LabelStyleDefaults.normalizeIconKey(raw)
+            }
 
-                val hintResult = parseOptionalString(cardObj, "hint")
-                if (!hintResult.valid) {
-                    return BackupParseResult.Error(
-                        "Invalid \"hint\" in $cardLocation. Expected a string or null."
-                    )
-                }
-
-                val status = parseOptionalStatus(cardObj)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"status\" in $cardLocation. Use \"new\", \"learning\", or \"known\"."
-                    )
-
-                val reviewCount = parseOptionalNonNegInt(cardObj, "reviewCount", 0)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"reviewCount\" in $cardLocation. Expected a non-negative integer."
-                    )
-
-                val lastReviewedAtResult = parseOptionalTimestamp(cardObj, "lastReviewedAt")
-                if (!lastReviewedAtResult.valid) {
-                    return BackupParseResult.Error(
-                        "Invalid \"lastReviewedAt\" in $cardLocation. Expected epoch milliseconds (integer >= 0) or null."
-                    )
-                }
-
-                val easeFactor = parseOptionalEaseFactor(cardObj)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"easeFactor\" in $cardLocation. Expected a number between 1.0 and 5.0."
-                    )
-
-                val intervalDays = parseOptionalNonNegInt(cardObj, "intervalDays", 0)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"intervalDays\" in $cardLocation. Expected a non-negative integer."
-                    )
-
-                val repetitions = parseOptionalNonNegInt(cardObj, "repetitions", 0)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"repetitions\" in $cardLocation. Expected a non-negative integer."
-                    )
-
-                val nextReviewAtResult = parseOptionalTimestamp(cardObj, "nextReviewAt")
-                if (!nextReviewAtResult.valid) {
-                    return BackupParseResult.Error(
-                        "Invalid \"nextReviewAt\" in $cardLocation. Expected epoch milliseconds (integer >= 0) or null."
-                    )
-                }
-
-                val lapseCount = parseOptionalNonNegInt(cardObj, "lapseCount", 0)
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"lapseCount\" in $cardLocation. Expected a non-negative integer."
-                    )
-
-                val isFavorite = parseOptionalBoolean(cardObj, "isFavorite")
-                    ?: return BackupParseResult.Error(
-                        "Invalid \"isFavorite\" in $cardLocation. Expected true or false."
-                    )
-
-                parsedCards.add(
-                    BackupCard(
-                        front = front,
-                        back = back,
-                        hint = hintResult.value?.trim()?.takeIf { it.isNotEmpty() },
-                        status = status,
-                        reviewCount = reviewCount,
-                        lastReviewedAt = lastReviewedAtResult.value,
-                        easeFactor = easeFactor,
-                        intervalDays = intervalDays,
-                        repetitions = repetitions,
-                        nextReviewAt = nextReviewAtResult.value ?: 0L,
-                        lapseCount = lapseCount,
-                        isFavorite = isFavorite
-                    )
+            if (!labelObj.has("cards") && !labelObj.has("folders")) {
+                return BackupParseResult.Error(
+                    "Label \"$labelName\" is missing the \"cards\" (or \"folders\") array."
                 )
             }
 
-            parsedLabels.add(BackupLabel(name = labelName, cards = parsedCards))
+            val cardsResult = if (labelObj.has("cards") && !labelObj.isNull("cards")) {
+                val cardsArray = labelObj.optJSONArray("cards")
+                    ?: return BackupParseResult.Error("Field \"cards\" in label \"$labelName\" must be a JSON array [...].")
+                parseCardsArray(cardsArray, "deck \"$labelName\"", warnings)
+            } else {
+                CardsParseResult.Success(emptyList())
+            }
+            if (cardsResult is CardsParseResult.Error) {
+                return BackupParseResult.Error(cardsResult.message)
+            }
+
+            val foldersResult = if (labelObj.has("folders") && !labelObj.isNull("folders")) {
+                val foldersArray = labelObj.optJSONArray("folders")
+                    ?: return BackupParseResult.Error("Field \"folders\" in label \"$labelName\" must be a JSON array [...].")
+                parseFoldersArray(foldersArray, "label \"$labelName\"", depth = 1, warnings = warnings)
+            } else {
+                FoldersParseResult.Success(emptyList())
+            }
+            if (foldersResult is FoldersParseResult.Error) {
+                return BackupParseResult.Error(foldersResult.message)
+            }
+
+            parsedLabels.add(
+                BackupLabel(
+                    name = labelName,
+                    cards = (cardsResult as CardsParseResult.Success).cards,
+                    color = resolvedColor,
+                    icon = resolvedIcon,
+                    folders = (foldersResult as FoldersParseResult.Success).folders
+                )
+            )
         }
 
         return BackupParseResult.Success(
@@ -536,6 +737,200 @@ Here is my study material:
                 warnings = warnings
             )
         )
+    }
+
+    private sealed interface CardsParseResult {
+        data class Success(val cards: List<BackupCard>) : CardsParseResult
+        data class Error(val message: String) : CardsParseResult
+    }
+
+    private sealed interface FoldersParseResult {
+        data class Success(val folders: List<BackupFolder>) : FoldersParseResult
+        data class Error(val message: String) : FoldersParseResult
+    }
+
+    private fun parseFoldersArray(
+        foldersArray: JSONArray,
+        parentLocation: String,
+        depth: Int,
+        warnings: MutableList<String>
+    ): FoldersParseResult {
+        if (depth > MAX_FOLDER_DEPTH) {
+            return FoldersParseResult.Error(
+                "Folder nesting exceeds maximum supported depth ($MAX_FOLDER_DEPTH) inside $parentLocation."
+            )
+        }
+        val parsed = mutableListOf<BackupFolder>()
+        for (i in 0 until foldersArray.length()) {
+            val folderObj = foldersArray.optJSONObject(i)
+                ?: return FoldersParseResult.Error("Folder #${i + 1} in $parentLocation must be a JSON object {...}.")
+
+            val folderName = folderObj.optStringStrict("name")?.trim()
+            if (folderName.isNullOrEmpty()) {
+                return FoldersParseResult.Error("Folder #${i + 1} in $parentLocation is missing a non-empty string \"name\".")
+            }
+
+            val location = "$parentLocation / \"$folderName\""
+            collectUnknownKeys(folderObj, FOLDER_KEYS, "folder $location", warnings)
+
+            val cardsResult = if (folderObj.has("cards") && !folderObj.isNull("cards")) {
+                val arr = folderObj.optJSONArray("cards")
+                    ?: return FoldersParseResult.Error("Field \"cards\" in folder $location must be a JSON array [...].")
+                parseCardsArray(arr, "folder $location", warnings)
+            } else {
+                CardsParseResult.Success(emptyList())
+            }
+            if (cardsResult is CardsParseResult.Error) {
+                return FoldersParseResult.Error(cardsResult.message)
+            }
+
+            val childrenResult = if (folderObj.has("folders") && !folderObj.isNull("folders")) {
+                val arr = folderObj.optJSONArray("folders")
+                    ?: return FoldersParseResult.Error("Field \"folders\" in folder $location must be a JSON array [...].")
+                parseFoldersArray(arr, location, depth + 1, warnings)
+            } else {
+                FoldersParseResult.Success(emptyList())
+            }
+            if (childrenResult is FoldersParseResult.Error) {
+                return childrenResult
+            }
+
+            parsed.add(
+                BackupFolder(
+                    name = folderName,
+                    cards = (cardsResult as CardsParseResult.Success).cards,
+                    folders = (childrenResult as FoldersParseResult.Success).folders
+                )
+            )
+        }
+        return FoldersParseResult.Success(parsed)
+    }
+
+    private fun parseCardsArray(
+        cardsArray: JSONArray,
+        containerLocation: String,
+        warnings: MutableList<String>
+    ): CardsParseResult {
+        val parsedCards = mutableListOf<BackupCard>()
+        for (j in 0 until cardsArray.length()) {
+            val cardLocation = "card #${j + 1} in $containerLocation"
+            val cardObj = cardsArray.optJSONObject(j)
+                ?: return CardsParseResult.Error("$cardLocation must be a JSON object {...}.")
+
+            collectUnknownKeys(cardObj, CARD_KEYS, cardLocation, warnings)
+
+            val front = cardObj.optStringStrict("front")?.trim()
+            if (front.isNullOrEmpty()) {
+                return CardsParseResult.Error("Missing or invalid \"front\" string in $cardLocation.")
+            }
+
+            val answersResult = parseOptionalAnswersArray(cardObj)
+            if (!answersResult.valid) {
+                return CardsParseResult.Error(
+                    answersResult.errorMessage ?: "Invalid \"answers\" array in $cardLocation."
+                )
+            }
+
+            val hasExplicitBack = cardObj.has("back") && !cardObj.isNull("back")
+            val backValue = if (hasExplicitBack) {
+                cardObj.optStringStrict("back")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: return CardsParseResult.Error(
+                        "Invalid \"back\" string in $cardLocation. Must be a non-empty string."
+                    )
+            } else {
+                null
+            }
+
+            val parsedAnswers = answersResult.values
+            if (parsedAnswers == null && backValue == null) {
+                return CardsParseResult.Error(
+                    "Missing \"back\" (or non-empty \"answers\" array) in $cardLocation."
+                )
+            }
+
+            val resolvedBack = when {
+                parsedAnswers != null -> parsedAnswers.joinToString("\n")
+                else -> backValue!!
+            }
+            val resolvedMultiAnswers = if (parsedAnswers != null && parsedAnswers.size > 1) {
+                parsedAnswers
+            } else {
+                emptyList()
+            }
+
+            val hintResult = parseOptionalString(cardObj, "hint")
+            if (!hintResult.valid) {
+                return CardsParseResult.Error("Invalid \"hint\" in $cardLocation. Expected a string or null.")
+            }
+
+            val status = parseOptionalStatus(cardObj)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"status\" in $cardLocation. Use \"new\", \"learning\", or \"known\"."
+                )
+
+            val reviewCount = parseOptionalNonNegInt(cardObj, "reviewCount", 0)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"reviewCount\" in $cardLocation. Expected a non-negative integer."
+                )
+
+            val lastReviewedAtResult = parseOptionalTimestamp(cardObj, "lastReviewedAt")
+            if (!lastReviewedAtResult.valid) {
+                return CardsParseResult.Error(
+                    "Invalid \"lastReviewedAt\" in $cardLocation. Expected epoch milliseconds (integer >= 0) or null."
+                )
+            }
+
+            val easeFactor = parseOptionalEaseFactor(cardObj)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"easeFactor\" in $cardLocation. Expected a number between 1.0 and 5.0."
+                )
+
+            val intervalDays = parseOptionalNonNegInt(cardObj, "intervalDays", 0)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"intervalDays\" in $cardLocation. Expected a non-negative integer."
+                )
+
+            val repetitions = parseOptionalNonNegInt(cardObj, "repetitions", 0)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"repetitions\" in $cardLocation. Expected a non-negative integer."
+                )
+
+            val nextReviewAtResult = parseOptionalTimestamp(cardObj, "nextReviewAt")
+            if (!nextReviewAtResult.valid) {
+                return CardsParseResult.Error(
+                    "Invalid \"nextReviewAt\" in $cardLocation. Expected epoch milliseconds (integer >= 0) or null."
+                )
+            }
+
+            val lapseCount = parseOptionalNonNegInt(cardObj, "lapseCount", 0)
+                ?: return CardsParseResult.Error(
+                    "Invalid \"lapseCount\" in $cardLocation. Expected a non-negative integer."
+                )
+
+            val isFavorite = parseOptionalBoolean(cardObj, "isFavorite")
+                ?: return CardsParseResult.Error(
+                    "Invalid \"isFavorite\" in $cardLocation. Expected true or false."
+                )
+
+            parsedCards.add(
+                BackupCard(
+                    front = front,
+                    back = resolvedBack,
+                    hint = hintResult.value?.trim()?.takeIf { it.isNotEmpty() },
+                    status = status,
+                    reviewCount = reviewCount,
+                    lastReviewedAt = lastReviewedAtResult.value,
+                    easeFactor = easeFactor,
+                    intervalDays = intervalDays,
+                    repetitions = repetitions,
+                    nextReviewAt = nextReviewAtResult.value ?: 0L,
+                    lapseCount = lapseCount,
+                    isFavorite = isFavorite,
+                    answers = resolvedMultiAnswers
+                )
+            )
+        }
+        return CardsParseResult.Success(parsedCards)
     }
 
     private fun collectUnknownKeys(
@@ -570,6 +965,42 @@ Here is my study material:
         } else {
             OptionalStringResult(valid = false, value = null)
         }
+    }
+
+    private data class OptionalAnswersResult(
+        val valid: Boolean,
+        val values: List<String>? = null,
+        val errorMessage: String? = null
+    )
+
+    private fun parseOptionalAnswersArray(obj: JSONObject): OptionalAnswersResult {
+        if (!obj.has("answers") || obj.isNull("answers")) {
+            return OptionalAnswersResult(valid = true, values = null)
+        }
+        val array = obj.optJSONArray("answers")
+            ?: return OptionalAnswersResult(
+                valid = false,
+                errorMessage = "Field \"answers\" must be a JSON array of non-empty strings."
+            )
+        if (array.length() == 0) {
+            return OptionalAnswersResult(
+                valid = false,
+                errorMessage = "Field \"answers\" must contain at least one non-empty answer."
+            )
+        }
+        val answers = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val raw = array.opt(i)
+            val text = (raw as? String)?.trim()
+            if (text.isNullOrEmpty()) {
+                return OptionalAnswersResult(
+                    valid = false,
+                    errorMessage = "Invalid entry at answers[$i]. Every answer must be a non-empty string."
+                )
+            }
+            answers.add(text)
+        }
+        return OptionalAnswersResult(valid = true, values = answers)
     }
 
     private fun parseStrictInt(value: Any?): Int? {

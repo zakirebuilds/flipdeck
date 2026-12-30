@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +67,7 @@ import com.example.ui.components.RatingBreakdownCard
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StatusLegendItem
 import com.example.ui.components.formatLastReviewed
+import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
 
 /**
@@ -89,6 +92,8 @@ fun LabelProgressScreen(
     val stats = deckAnalytics ?: label?.let {
         AnalyticsEngine.computeDeckAnalytics(it, cards, emptyList())
     }
+    val labelColor = LabelStyleUi.resolveColor(label?.colorKey ?: stats?.colorKey)
+    val labelIcon = LabelStyleUi.resolveIcon(label?.iconKey ?: stats?.iconKey)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -110,18 +115,39 @@ fun LabelProgressScreen(
                     }
                 },
                 title = {
-                    Column {
-                        Text(
-                            text = label?.name ?: "",
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Deck analytics",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (label != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(labelColor.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = labelIcon,
+                                    contentDescription = null,
+                                    tint = labelColor,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = label?.name ?: "",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Deck analytics",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             )
@@ -176,7 +202,7 @@ fun LabelProgressScreen(
                                         progress = stats.completionPercent / 100f,
                                         size = 80.dp,
                                         strokeWidth = 8.dp,
-                                        activeColor = studyColors.knew
+                                        activeColor = labelColor
                                     ) {
                                         Text(
                                             text = "${stats.completionPercent}%",

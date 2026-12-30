@@ -11,5 +11,7 @@ import androidx.room.PrimaryKey
 data class Label(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val colorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+    val iconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
 )

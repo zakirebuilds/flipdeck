@@ -7,16 +7,16 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,9 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.Palette
@@ -37,18 +43,21 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,33 +68,55 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.AppSettings
-import com.example.data.CARDS_PER_SESSION_OPTIONS
-import com.example.data.DAILY_GOAL_OPTIONS
 import com.example.data.ThemeMode
-import com.example.data.WEEKLY_GOAL_OPTIONS
 import com.example.ui.components.ConfirmActionDialog
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
+private enum class SettingsTab(val label: String, val testTag: String) {
+    GENERAL("General", "settings_tab_general"),
+    ADVANCED("Advanced", "settings_tab_advanced")
+}
+
+private data class NumericSettingDialogConfig(
+    val title: String,
+    val helperText: String,
+    val currentValue: Int,
+    val minValue: Int,
+    val maxValue: Int = 9999,
+    val onSave: (Int) -> Unit
+)
+
+private const val ADVANCED_UNLOCK_TAPS = 7
+
 /**
- * Focused Settings screen: Appearance, Study defaults, Reminders, collapsible Feature & Layout
- * visibility controls, and Data management. Backups & guides live in More to avoid duplication.
+ * Settings screen housing Appearance, Study defaults (with grouped numeric goal inputs),
+ * Reminders, Backup & import, JSON & external AI, App guide, Data management,
+ * and a hidden Advanced tab unlocked by tapping the offline note 7 times.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    onAdvancedAnalyticsToggle: (Boolean) -> Unit,
+    onUnlockAdvancedSettings: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShuffleChange: (Boolean) -> Unit,
     onCardsPerSessionChange: (Int) -> Unit,
@@ -94,19 +125,11 @@ fun SettingsScreen(
     onGraceDayToggle: (Boolean) -> Unit,
     onRemindersToggle: (Boolean) -> Unit,
     onReminderTimeChange: (hour: Int, minute: Int) -> Unit,
-    onHintsToggle: (Boolean) -> Unit,
-    onSpacedRepetitionToggle: (Boolean) -> Unit,
-    onStreaksToggle: (Boolean) -> Unit,
-    onAchievementsToggle: (Boolean) -> Unit,
-    onInsightsToggle: (Boolean) -> Unit,
-    onShowStudyTabToggle: (Boolean) -> Unit,
-    onShowAnalyticsTabToggle: (Boolean) -> Unit,
-    onHomeShowStreakToggle: (Boolean) -> Unit,
-    onHomeShowContinueCardToggle: (Boolean) -> Unit,
-    onHomeShowTodayActivityToggle: (Boolean) -> Unit,
-    onHomeShowRecentDecksToggle: (Boolean) -> Unit,
-    onHomeShowSmartShortcutsToggle: (Boolean) -> Unit,
-    onHomeShowAttentionDecksToggle: (Boolean) -> Unit,
+    onReverseFlashcardsToggle: (Boolean) -> Unit,
+    onImportClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onOpenAiGuide: () -> Unit,
+    onOpenGuide: () -> Unit,
     onResetAllProgress: () -> Unit,
     onDeleteAllData: () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -117,11 +140,16 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var selectedTab by remember { mutableStateOf(SettingsTab.GENERAL) }
+    var unlockTapCount by remember { mutableIntStateOf(0) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var showResetProgressDialog by remember { mutableStateOf(false) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
     var showPermissionDeniedNote by remember { mutableStateOf(false) }
-    var expandVisibilitySection by remember { mutableStateOf(false) }
+    var numericDialogConfig by remember { mutableStateOf<NumericSettingDialogConfig?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -151,6 +179,26 @@ fun SettingsScreen(
         }
     }
 
+    val handleOfflineNoteTap: () -> Unit = {
+        if (!settings.advancedSettingsUnlocked) {
+            unlockTapCount += 1
+            val remaining = ADVANCED_UNLOCK_TAPS - unlockTapCount
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                if (remaining <= 0) {
+                    unlockTapCount = 0
+                    onUnlockAdvancedSettings()
+                    selectedTab = SettingsTab.ADVANCED
+                    snackbarHostState.showSnackbar("Advanced settings unlocked")
+                } else if (unlockTapCount >= 3) {
+                    snackbarHostState.showSnackbar(
+                        "Tap $remaining more time${if (remaining == 1) "" else "s"} to unlock Advanced settings"
+                    )
+                }
+            }
+        }
+    }
+
     val formattedTime = remember(settings.reminderHour, settings.reminderMinute) {
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, settings.reminderHour)
@@ -159,10 +207,13 @@ fun SettingsScreen(
         DateFormat.getTimeFormat(context).format(cal.time)
     }
 
+    val activeTab = if (settings.advancedSettingsUnlocked) selectedTab else SettingsTab.GENERAL
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = if (onBack != null) WindowInsets.safeDrawing else WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (onBack != null) {
                 TopAppBar(
@@ -221,6 +272,29 @@ fun SettingsScreen(
                     }
                 }
 
+                if (settings.advancedSettingsUnlocked) {
+                    val tabs = SettingsTab.entries
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            SegmentedButton(
+                                selected = activeTab == tab,
+                                onClick = { selectedTab = tab },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = tabs.size
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            ) {
+                                Text(tab.label)
+                            }
+                        }
+                    }
+                }
+
                 LazyColumn(
                     contentPadding = PaddingValues(
                         start = 20.dp,
@@ -231,427 +305,496 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // Appearance
-                    item {
-                        SettingsSection(title = stringResource(R.string.settings_appearance)) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Palette,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                    if (activeTab == SettingsTab.GENERAL) {
+                        // Appearance
+                        item {
+                            SettingsSection(title = stringResource(R.string.settings_appearance)) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Palette,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.theme_label),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    val modes = listOf(
+                                        ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                                        ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                                        ThemeMode.DARK to stringResource(R.string.theme_dark)
                                     )
-                                    Text(
-                                        text = stringResource(R.string.theme_label),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                val modes = listOf(
-                                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                    ThemeMode.DARK to stringResource(R.string.theme_dark)
-                                )
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    modes.forEachIndexed { index, (mode, label) ->
-                                        SegmentedButton(
-                                            selected = settings.themeMode == mode,
-                                            onClick = { onThemeModeChange(mode) },
-                                            shape = SegmentedButtonDefaults.itemShape(
-                                                index = index,
-                                                count = modes.size
-                                            ),
-                                            modifier = Modifier.testTag("theme_option_${mode.key}")
-                                        ) {
-                                            Text(label)
+                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                        modes.forEachIndexed { index, (mode, label) ->
+                                            SegmentedButton(
+                                                selected = settings.themeMode == mode,
+                                                onClick = { onThemeModeChange(mode) },
+                                                shape = SegmentedButtonDefaults.itemShape(
+                                                    index = index,
+                                                    count = modes.size
+                                                ),
+                                                modifier = Modifier.testTag("theme_option_${mode.key}")
+                                            ) {
+                                                Text(label)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // Study Defaults & Goals
-                    item {
-                        SettingsSection(title = stringResource(R.string.settings_study)) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onShuffleChange(!settings.shuffleEnabled) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Shuffle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.shuffle_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.shuffle_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = settings.shuffleEnabled,
-                                        onCheckedChange = onShuffleChange,
-                                        modifier = Modifier.testTag("shuffle_switch")
-                                    )
-                                }
-
-                                SettingsDivider()
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onGraceDayToggle(!settings.graceDayEnabled) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Shield,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Streak grace day",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Protect 1 missed day per 7-day window",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = settings.graceDayEnabled,
-                                        onCheckedChange = onGraceDayToggle,
-                                        modifier = Modifier.testTag("grace_day_switch")
-                                    )
-                                }
-
-                                SettingsDivider()
-
-                                ChipSettingBlock(
-                                    title = stringResource(R.string.cards_per_session_title),
-                                    options = CARDS_PER_SESSION_OPTIONS,
-                                    selectedValue = settings.cardsPerSession,
-                                    labelFor = { if (it == 0) stringResource(R.string.cards_per_session_all) else it.toString() },
-                                    tagPrefix = "session_limit_",
-                                    onSelect = onCardsPerSessionChange
-                                )
-
-                                SettingsDivider()
-
-                                ChipSettingBlock(
-                                    title = stringResource(R.string.daily_goal_title),
-                                    options = DAILY_GOAL_OPTIONS,
-                                    selectedValue = settings.dailyGoal,
-                                    labelFor = { it.toString() },
-                                    tagPrefix = "daily_goal_",
-                                    onSelect = onDailyGoalChange
-                                )
-
-                                SettingsDivider()
-
-                                ChipSettingBlock(
-                                    title = "Weekly review goal",
-                                    options = WEEKLY_GOAL_OPTIONS,
-                                    selectedValue = settings.weeklyGoal,
-                                    labelFor = { it.toString() },
-                                    tagPrefix = "weekly_goal_",
-                                    onSelect = onWeeklyGoalChange
-                                )
-                            }
-                        }
-                    }
-
-                    // Reminders
-                    item {
-                        SettingsSection(title = stringResource(R.string.settings_reminders)) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { handleReminderToggle(!settings.remindersEnabled) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Notifications,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.daily_reminder_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.daily_reminder_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = settings.remindersEnabled,
-                                        onCheckedChange = handleReminderToggle,
-                                        modifier = Modifier.testTag("reminder_switch")
-                                    )
-                                }
-
-                                if (showPermissionDeniedNote) {
-                                    Text(
-                                        text = stringResource(R.string.reminder_permission_denied),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                                    )
-                                }
-
-                                SettingsDivider()
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showTimePickerDialog = true }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                                        .testTag("reminder_time_row")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Schedule,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.reminder_time_label),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
+                        // Study Defaults & Grouped Numeric Goals
+                        item {
+                            SettingsSection(title = stringResource(R.string.settings_study)) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onShuffleChange(!settings.shuffleEnabled) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
                                     ) {
-                                        Text(
-                                            text = formattedTime,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        Icon(
+                                            imageVector = Icons.Outlined.Shuffle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(R.string.shuffle_title),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.shuffle_subtitle),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = settings.shuffleEnabled,
+                                            onCheckedChange = onShuffleChange,
+                                            modifier = Modifier.testTag("shuffle_switch")
+                                        )
+                                    }
+
+                                    SettingsDivider()
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onReverseFlashcardsToggle(!settings.reverseFlashcardsEnabled)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.SwapHoriz,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(R.string.reverse_flashcards_title),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.reverse_flashcards_subtitle),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = settings.reverseFlashcardsEnabled,
+                                            onCheckedChange = onReverseFlashcardsToggle,
+                                            modifier = Modifier.testTag("reverse_flashcards_switch")
+                                        )
+                                    }
+
+                                    SettingsDivider()
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onGraceDayToggle(!settings.graceDayEnabled) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Shield,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Streak grace day",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Protect 1 missed day per 7-day window",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = settings.graceDayEnabled,
+                                            onCheckedChange = onGraceDayToggle,
+                                            modifier = Modifier.testTag("grace_day_switch")
+                                        )
+                                    }
+
+                                    SettingsDivider()
+
+                                    NumericInputRow(
+                                        label = stringResource(R.string.cards_per_session_title),
+                                        valueText = if (settings.cardsPerSession == 0) {
+                                            stringResource(R.string.cards_per_session_all)
+                                        } else {
+                                            settings.cardsPerSession.toString()
+                                        },
+                                        testTag = "session_limit_value",
+                                        onClick = {
+                                            numericDialogConfig = NumericSettingDialogConfig(
+                                                title = context.getString(R.string.cards_per_session_title),
+                                                helperText = "Enter 0 to study all cards in a session.",
+                                                currentValue = settings.cardsPerSession,
+                                                minValue = 0,
+                                                onSave = onCardsPerSessionChange
+                                            )
+                                        }
+                                    )
+
+                                    SettingsDivider()
+
+                                    NumericInputRow(
+                                        label = stringResource(R.string.daily_goal_title),
+                                        valueText = settings.dailyGoal.toString(),
+                                        testTag = "daily_goal_value",
+                                        onClick = {
+                                            numericDialogConfig = NumericSettingDialogConfig(
+                                                title = context.getString(R.string.daily_goal_title),
+                                                helperText = "Target number of cards to review each day (minimum 1).",
+                                                currentValue = settings.dailyGoal,
+                                                minValue = 1,
+                                                onSave = onDailyGoalChange
+                                            )
+                                        }
+                                    )
+
+                                    SettingsDivider()
+
+                                    NumericInputRow(
+                                        label = "Weekly review goal",
+                                        valueText = settings.weeklyGoal.toString(),
+                                        testTag = "weekly_goal_value",
+                                        onClick = {
+                                            numericDialogConfig = NumericSettingDialogConfig(
+                                                title = "Weekly review goal",
+                                                helperText = "Target number of cards to review each week (minimum 5).",
+                                                currentValue = settings.weeklyGoal,
+                                                minValue = 5,
+                                                onSave = onWeeklyGoalChange
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Reminders
+                        item {
+                            SettingsSection(title = stringResource(R.string.settings_reminders)) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { handleReminderToggle(!settings.remindersEnabled) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Notifications,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(R.string.daily_reminder_title),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.daily_reminder_subtitle),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = settings.remindersEnabled,
+                                            onCheckedChange = handleReminderToggle,
+                                            modifier = Modifier.testTag("reminder_switch")
+                                        )
+                                    }
+
+                                    if (showPermissionDeniedNote) {
+                                        Text(
+                                            text = stringResource(R.string.reminder_permission_denied),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                        )
+                                    }
+
+                                    SettingsDivider()
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showTimePickerDialog = true }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                                            .testTag("reminder_time_row")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Schedule,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = stringResource(R.string.reminder_time_label),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = formattedTime,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // Collapsible Feature & Layout visibility controls
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Interface & visibility",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 4.dp)
-                            )
-                            SettingsExpandableSection(
-                                title = "Features, tabs & Home layout",
-                                subtitle = "Hide optional elements without deleting data",
-                                expanded = expandVisibilitySection,
-                                onToggle = { expandVisibilitySection = !expandVisibilitySection },
-                                testTag = "settings_visibility_expand_row"
-                            ) {
-                                FeatureSubLabel("Optional features")
-                                SettingsSwitchRow(
-                                    title = "Flashcard hints",
-                                    subtitle = "Allow optional clues hidden during study",
-                                    checked = settings.hintsEnabled,
-                                    testTag = "feature_hints_switch",
-                                    onCheckedChange = onHintsToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Interval previews",
-                                    subtitle = "Show next-review days on rating buttons",
-                                    checked = settings.spacedRepetitionEnabled,
-                                    testTag = "feature_sr_switch",
-                                    onCheckedChange = onSpacedRepetitionToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Streaks & milestones",
-                                    subtitle = "Show streak counter, calendar, and celebrations",
-                                    checked = settings.streaksEnabled,
-                                    testTag = "feature_streaks_switch",
-                                    onCheckedChange = onStreaksToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Achievements",
-                                    subtitle = "Track badges earned from real study sessions",
-                                    checked = settings.achievementsEnabled,
-                                    testTag = "feature_achievements_switch",
-                                    onCheckedChange = onAchievementsToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Analytics insights",
-                                    subtitle = "Show summary tips from your review history",
-                                    checked = settings.insightsEnabled,
-                                    testTag = "feature_insights_switch",
-                                    onCheckedChange = onInsightsToggle
-                                )
-
-                                SettingsDivider()
-                                FeatureSubLabel("Navigation tabs")
-                                SettingsSwitchRow(
-                                    title = "Study tab",
-                                    subtitle = "Home, Decks, and More stay visible",
-                                    checked = settings.showStudyTab,
-                                    testTag = "nav_show_study_switch",
-                                    onCheckedChange = onShowStudyTabToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Analytics tab",
-                                    subtitle = "Hide charts from the bottom bar",
-                                    checked = settings.showAnalyticsTab,
-                                    testTag = "nav_show_analytics_switch",
-                                    onCheckedChange = onShowAnalyticsTabToggle
-                                )
-
-                                SettingsDivider()
-                                FeatureSubLabel("Home sections")
-                                SettingsSwitchRow(
-                                    title = "Streak & daily goal",
-                                    subtitle = "Daily progress ring on Home",
-                                    checked = settings.homeShowStreak,
-                                    testTag = "home_widget_streak_switch",
-                                    onCheckedChange = onHomeShowStreakToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Continue studying",
-                                    subtitle = "Quick resume for due cards and last deck",
-                                    checked = settings.homeShowContinueCard,
-                                    testTag = "home_widget_continue_switch",
-                                    onCheckedChange = onHomeShowContinueCardToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Today's activity",
-                                    subtitle = "Today's reviews, time, and accuracy",
-                                    checked = settings.homeShowTodayActivity,
-                                    testTag = "home_widget_today_switch",
-                                    onCheckedChange = onHomeShowTodayActivityToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Recently studied decks",
-                                    subtitle = "Horizontal shortcut list",
-                                    checked = settings.homeShowRecentDecks,
-                                    testTag = "home_widget_recent_switch",
-                                    onCheckedChange = onHomeShowRecentDecksToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Quick mode shortcuts",
-                                    subtitle = "Due, Difficult, and Favorites buttons",
-                                    checked = settings.homeShowSmartShortcuts,
-                                    testTag = "home_widget_shortcuts_switch",
-                                    onCheckedChange = onHomeShowSmartShortcutsToggle
-                                )
-                                SettingsDivider()
-                                SettingsSwitchRow(
-                                    title = "Needs attention decks",
-                                    subtitle = "Highlight decks with due cards or lower recall",
-                                    checked = settings.homeShowAttentionDecks,
-                                    testTag = "home_widget_attention_switch",
-                                    onCheckedChange = onHomeShowAttentionDecksToggle
-                                )
+                        // Backup & import (moved from Profile)
+                        item {
+                            SettingsSection(title = "Backup & import") {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.FileUpload,
+                                        title = "Import JSON",
+                                        subtitle = "Validate and preview a local .json file",
+                                        iconTint = MaterialTheme.colorScheme.primary,
+                                        titleColor = MaterialTheme.colorScheme.onSurface,
+                                        testTag = "settings_import_json_row",
+                                        showChevron = true,
+                                        onClick = onImportClick
+                                    )
+                                    SettingsDivider()
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.FileDownload,
+                                        title = "Export JSON backup",
+                                        subtitle = "Save all decks, cards, hints, and progress",
+                                        iconTint = MaterialTheme.colorScheme.primary,
+                                        titleColor = MaterialTheme.colorScheme.onSurface,
+                                        testTag = "settings_export_json_row",
+                                        showChevron = true,
+                                        onClick = onExportClick
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    // Data management
-                    item {
-                        SettingsSection(
-                            title = "Data management",
-                            subtitle = "Import, export, and JSON guides are available under More."
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                        // JSON & external AI (moved from Profile)
+                        item {
+                            SettingsSection(title = "JSON & external AI") {
                                 SettingsActionRow(
-                                    icon = Icons.Outlined.RestartAlt,
-                                    title = "Reset study progress",
-                                    subtitle = "Keep decks and cards, clear review history",
-                                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    title = "External AI prompt",
+                                    subtitle = "AI prompt, JSON format reference, examples, and sample download",
+                                    iconTint = MaterialTheme.colorScheme.primary,
                                     titleColor = MaterialTheme.colorScheme.onSurface,
-                                    testTag = "settings_reset_progress_button",
-                                    onClick = { showResetProgressDialog = true }
-                                )
-                                SettingsDivider()
-                                SettingsActionRow(
-                                    icon = Icons.Outlined.DeleteForever,
-                                    title = stringResource(R.string.delete_all_data_title),
-                                    subtitle = stringResource(R.string.delete_all_data_subtitle),
-                                    iconTint = MaterialTheme.colorScheme.error,
-                                    titleColor = MaterialTheme.colorScheme.error,
-                                    testTag = "settings_delete_all_button",
-                                    onClick = { showDeleteAllDialog = true }
+                                    testTag = "settings_ai_guide_row",
+                                    showChevron = true,
+                                    onClick = onOpenAiGuide
                                 )
                             }
                         }
-                    }
 
-                    // Offline note
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.OfflinePin,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Offline only — no internet permission, cloud sync, or API keys.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        // App guide (moved from Profile)
+                        item {
+                            SettingsSection(title = "App") {
+                                SettingsActionRow(
+                                    icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                                    title = "Getting started guide",
+                                    subtitle = "Replay the quick walkthrough",
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    titleColor = MaterialTheme.colorScheme.onSurface,
+                                    testTag = "settings_guide_row",
+                                    showChevron = true,
+                                    onClick = onOpenGuide
+                                )
+                            }
+                        }
+
+                        // Data management
+                        item {
+                            SettingsSection(title = "Data management") {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.RestartAlt,
+                                        title = "Reset study progress",
+                                        subtitle = "Keep decks and cards, clear review history",
+                                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        titleColor = MaterialTheme.colorScheme.onSurface,
+                                        testTag = "settings_reset_progress_button",
+                                        onClick = { showResetProgressDialog = true }
+                                    )
+                                    SettingsDivider()
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.DeleteForever,
+                                        title = stringResource(R.string.delete_all_data_title),
+                                        subtitle = stringResource(R.string.delete_all_data_subtitle),
+                                        iconTint = MaterialTheme.colorScheme.error,
+                                        titleColor = MaterialTheme.colorScheme.error,
+                                        testTag = "settings_delete_all_button",
+                                        onClick = { showDeleteAllDialog = true }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Clickable offline note — tap 7 times to unlock hidden Advanced tab
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = handleOfflineNoteTap)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                                    .testTag("settings_offline_unlock_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.OfflinePin,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Offline only. No internet permission, accounts, or tracking. All data stays on this device.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        // Hidden Advanced tab
+                        item {
+                            SettingsSection(title = "Analytics") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onAdvancedAnalyticsToggle(!settings.advancedAnalyticsEnabled)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.BarChart,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Advanced analytics",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Show full charts, retention trends, and insights from Profile",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Switch(
+                                        checked = settings.advancedAnalyticsEnabled,
+                                        onCheckedChange = onAdvancedAnalyticsToggle,
+                                        modifier = Modifier.testTag("feature_advanced_analytics_switch")
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Experimental and future advanced settings will appear in this tab.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    numericDialogConfig?.let { config ->
+        NumericSettingDialog(
+            config = config,
+            onDismiss = { numericDialogConfig = null },
+            onSave = { value ->
+                config.onSave(value)
+                numericDialogConfig = null
+            }
+        )
     }
 
     if (showTimePickerDialog) {
@@ -716,39 +859,108 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipSettingBlock(
-    title: String,
-    options: List<Int>,
-    selectedValue: Int,
-    labelFor: @Composable (Int) -> String,
-    tagPrefix: String,
-    onSelect: (Int) -> Unit
+private fun NumericInputRow(
+    label: String,
+    valueText: String,
+    testTag: String,
+    onClick: () -> Unit
 ) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag(testTag)
+    ) {
         Text(
-            text = title,
+            text = label,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
         ) {
-            options.forEach { option ->
-                FilterChip(
-                    selected = selectedValue == option,
-                    onClick = { onSelect(option) },
-                    label = { Text(labelFor(option)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier.testTag("$tagPrefix$option")
-                )
-            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
         }
     }
+}
+
+@Composable
+private fun NumericSettingDialog(
+    config: NumericSettingDialogConfig,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
+) {
+    var input by remember(config.currentValue) { mutableStateOf(config.currentValue.toString()) }
+    val parsed = input.trim().toIntOrNull()
+    val errorText = when {
+        input.isBlank() -> "Enter a number"
+        parsed == null -> "Digits only"
+        parsed < config.minValue -> "Must be at least ${config.minValue}"
+        parsed > config.maxValue -> "Must be ${config.maxValue} or less"
+        else -> null
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(config.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = config.helperText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { raw ->
+                        if (raw.all { it.isDigit() } && raw.length <= 4) {
+                            input = raw
+                        }
+                    },
+                    singleLine = true,
+                    isError = errorText != null,
+                    supportingText = errorText?.let { err -> { Text(err) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("numeric_setting_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (parsed != null && errorText == null) {
+                        onSave(parsed)
+                    }
+                },
+                enabled = parsed != null && errorText == null,
+                modifier = Modifier.testTag("numeric_setting_save_button")
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }

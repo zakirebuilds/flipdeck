@@ -13,15 +13,18 @@ data class LabelWithStats(
     val knownCount: Int,
     val totalReviews: Int,
     val lastReviewedAt: Long?,
-    val dueCount: Int = 0
+    val dueCount: Int = 0,
+    val folderCount: Int = 0
 )
 
 /**
- * Projection pairing a card with its parent label name for search, favorites, and difficult mode.
+ * Projection pairing a card with its parent label metadata for search, favorites, and difficult mode.
  */
 data class FlashcardWithLabel(
     @Embedded val card: Flashcard,
-    val labelName: String
+    val labelName: String,
+    val labelColorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+    val labelIconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
 )
 
 /**

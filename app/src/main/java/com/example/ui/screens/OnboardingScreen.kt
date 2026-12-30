@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,12 +88,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnboardingScreen(
     isReplay: Boolean = false,
-    onFinish: () -> Unit,
+    initialProfileName: String = "",
+    onFinish: (String) -> Unit,
     onDismissReplay: () -> Unit = {}
 ) {
     val pageCount = 7
     val pagerState = rememberPagerState(pageCount = { pageCount })
     val scope = rememberCoroutineScope()
+    var profileName by remember(initialProfileName) { mutableStateOf(initialProfileName) }
 
     BackHandler(enabled = isReplay || pagerState.currentPage > 0) {
         if (pagerState.currentPage > 0) {
@@ -133,7 +136,7 @@ fun OnboardingScreen(
                     TextButton(
                         onClick = {
                             if (isReplay) onDismissReplay()
-                            else onFinish()
+                            else onFinish(profileName)
                         },
                         modifier = Modifier.testTag("onboarding_skip_button")
                     ) {
@@ -157,7 +160,11 @@ fun OnboardingScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         when (page) {
-                            0 -> WelcomePage()
+                            0 -> WelcomePage(
+                                isReplay = isReplay,
+                                profileName = profileName,
+                                onProfileNameChange = { profileName = it.take(40) }
+                            )
                             1 -> DecksAndFlipDemoPage()
                             2 -> CreateAndOrganizePage()
                             3 -> ActiveRecallAndRatingPage()
@@ -166,7 +173,7 @@ fun OnboardingScreen(
                             6 -> StreaksAndAwardsPage(
                                 isReplay = isReplay,
                                 onContinue = {
-                                    if (isReplay) onDismissReplay() else onFinish()
+                                    if (isReplay) onDismissReplay() else onFinish(profileName)
                                 }
                             )
                         }
@@ -260,7 +267,11 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomePage() {
+private fun WelcomePage(
+    isReplay: Boolean,
+    profileName: String,
+    onProfileNameChange: (String) -> Unit
+) {
     Image(
         painter = painterResource(R.drawable.img_onboarding_cards_1798553344451),
         contentDescription = "Stack of flashcards",
@@ -284,6 +295,20 @@ private fun WelcomePage() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
+    if (!isReplay) {
+        Spacer(modifier = Modifier.height(22.dp))
+        OutlinedTextField(
+            value = profileName,
+            onValueChange = onProfileNameChange,
+            label = { Text("Your name") },
+            placeholder = { Text("e.g. Zaki") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("onboarding_name_input")
+        )
+    }
 }
 
 @Composable
@@ -311,75 +336,87 @@ private fun DecksAndFlipDemoPage() {
     )
     Spacer(modifier = Modifier.height(24.dp))
 
+    val studyColors = LocalStudyColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(216.dp)
             .graphicsLayer {
                 rotationY = rotation
                 cameraDistance = 12f * density
             }
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable { flipped = !flipped }
             .testTag("onboarding_demo_card"),
-        shape = RoundedCornerShape(26.dp),
-        color = if (showBack) MaterialTheme.colorScheme.primaryContainer
+        shape = RoundedCornerShape(20.dp),
+        color = if (showBack) studyColors.heroContainer
         else MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
-            1.dp,
-            if (showBack) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.outlineVariant
+            0.8.dp,
+            if (showBack) studyColors.heroTrack
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
         ),
-        shadowElevation = 3.dp
+        shadowElevation = if (studyColors.isDark) 0.dp else 4.dp
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { if (showBack) rotationY = 180f }
-                .padding(24.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (showBack) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.align(Alignment.TopCenter)
-            ) {
-                Text(
-                    text = if (showBack) "ANSWER" else "QUESTION",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (showBack) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
-            Text(
-                text = if (showBack) {
-                    "Reviewing right before you forget strengthens memory far better than cramming."
-                } else {
-                    "Why is spaced repetition more effective than rereading notes?"
-                },
-                style = MaterialTheme.typography.titleLarge,
-                color = if (showBack) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(if (showBack) studyColors.heroAccent else MaterialTheme.colorScheme.primary)
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.align(Alignment.BottomCenter)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(22.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Flip,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (showBack) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.1f)
+                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Text(
+                        text = if (showBack) "ANSWER" else "QUESTION",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (showBack) studyColors.heroAccent
+                        else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
                 Text(
-                    text = if (showBack) "Tap to flip back" else "Try tapping to flip",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (showBack) {
+                        "Reviewing right before you forget strengthens memory far better than cramming."
+                    } else {
+                        "Why is spaced repetition more effective than rereading notes?"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (showBack) studyColors.onHero
+                    else MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center)
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Flip,
+                        contentDescription = null,
+                        tint = if (showBack) studyColors.heroMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (showBack) "Tap to flip back" else "Try tapping to flip",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (showBack) studyColors.heroMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -586,7 +623,7 @@ private fun SpacedRepetitionAndAnalyticsPage() {
         )
         GuideMiniPill(
             icon = Icons.Rounded.Analytics,
-            label = "Activity heatmap",
+            label = "Retention stats",
             modifier = Modifier.weight(1f)
         )
         GuideMiniPill(
@@ -624,8 +661,8 @@ private fun StreaksAndAwardsPage(
     ) {
         GuideStepRow(
             icon = Icons.Rounded.LocalFireDepartment,
-            title = "Milestones & calendar",
-            description = "Track daily streaks toward 3, 7, 14, 30, 60, 100, and 365-day milestones.",
+            title = "Streaks & milestones",
+            description = "Track daily streaks toward 3, 7, 14, 30, 60, 100, and 365-day milestones with quick notifications.",
             accent = studyColors.bookmark,
             container = studyColors.bookmarkContainer
         )
@@ -693,7 +730,7 @@ private fun HintsAndJsonImportPage() {
         GuideStepRow(
             icon = Icons.Rounded.AutoAwesome,
             title = "External AI prompt",
-            description = "Open More → External AI prompt to copy a template for any external tool, then import the resulting JSON.",
+            description = "Open Settings → External AI prompt to copy a template and JSON reference, then import the resulting JSON.",
             accent = MaterialTheme.colorScheme.primary,
             container = MaterialTheme.colorScheme.primaryContainer
         )

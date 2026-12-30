@@ -47,22 +47,32 @@ data class AppSettings(
     val graceDayEnabled: Boolean = true,
     val lastCelebratedMilestone: Int = 0,
     val lastStudiedLabelId: Long = -1L,
-    // Optional Feature Management toggles
+    // Local profile identity
+    val profileName: String = "",
+    // Hidden Advanced settings tab (unlocked by tapping offline note 7 times)
+    val advancedSettingsUnlocked: Boolean = false,
+    // Only optional feature toggle exposed in Advanced settings
+    val advancedAnalyticsEnabled: Boolean = false,
+    // Study direction mode & multi-answer support (always enabled in UI)
+    val advancedFlashcardsEnabled: Boolean = true,
+    val reverseFlashcardsEnabled: Boolean = false,
+    // Always-enabled core features (kept for backward compatibility; no UI disable toggles)
     val hintsEnabled: Boolean = true,
     val spacedRepetitionEnabled: Boolean = true,
     val streaksEnabled: Boolean = true,
     val achievementsEnabled: Boolean = true,
     val insightsEnabled: Boolean = true,
-    // Navigation visibility (Home, Library, More always remain accessible)
-    val showStudyTab: Boolean = true,
-    val showAnalyticsTab: Boolean = true,
-    // Home dashboard widget customization (calm defaults)
+    // Navigation visibility (Analytics moved under Profile / optional Advanced analytics)
+    val showAnalyticsTab: Boolean = false,
+    // One-time guide dismissal (persists permanently once X is tapped)
+    val firstCardGuideDismissed: Boolean = false,
+    // Home dashboard sections (always visible; no UI disable toggles)
     val homeShowStreak: Boolean = true,
     val homeShowContinueCard: Boolean = true,
     val homeShowTodayActivity: Boolean = true,
     val homeShowRecentDecks: Boolean = true,
-    val homeShowSmartShortcuts: Boolean = false,
-    val homeShowAttentionDecks: Boolean = false
+    val homeShowSmartShortcuts: Boolean = true,
+    val homeShowAttentionDecks: Boolean = true
 )
 
 val CARDS_PER_SESSION_OPTIONS = listOf(5, 10, 15, 20, 30, 0)
@@ -84,15 +94,13 @@ class SettingsRepository(private val context: Context) {
         val GRACE_DAY_ENABLED = booleanPreferencesKey("grace_day_enabled")
         val LAST_CELEBRATED_MILESTONE = intPreferencesKey("last_celebrated_milestone")
         val LAST_STUDIED_LABEL_ID = longPreferencesKey("last_studied_label_id")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val ADVANCED_SETTINGS_UNLOCKED = booleanPreferencesKey("advanced_settings_unlocked")
+        val ADVANCED_ANALYTICS_ENABLED = booleanPreferencesKey("advanced_analytics_enabled")
 
-        val HINTS_ENABLED = booleanPreferencesKey("hints_enabled")
-        val SPACED_REPETITION_ENABLED = booleanPreferencesKey("spaced_repetition_enabled")
-        val STREAKS_ENABLED = booleanPreferencesKey("streaks_enabled")
-        val ACHIEVEMENTS_ENABLED = booleanPreferencesKey("achievements_enabled")
-        val INSIGHTS_ENABLED = booleanPreferencesKey("insights_enabled")
-
-        val SHOW_STUDY_TAB = booleanPreferencesKey("show_study_tab")
-        val SHOW_ANALYTICS_TAB = booleanPreferencesKey("show_analytics_tab")
+        val ADVANCED_FLASHCARDS_ENABLED = booleanPreferencesKey("advanced_flashcards_enabled")
+        val REVERSE_FLASHCARDS_ENABLED = booleanPreferencesKey("reverse_flashcards_enabled")
+        val FIRST_CARD_GUIDE_DISMISSED = booleanPreferencesKey("first_card_guide_dismissed")
 
         val HOME_SHOW_STREAK = booleanPreferencesKey("home_show_streak")
         val HOME_SHOW_CONTINUE_CARD = booleanPreferencesKey("home_show_continue_card")
@@ -116,19 +124,24 @@ class SettingsRepository(private val context: Context) {
             graceDayEnabled = prefs[Keys.GRACE_DAY_ENABLED] ?: true,
             lastCelebratedMilestone = prefs[Keys.LAST_CELEBRATED_MILESTONE] ?: 0,
             lastStudiedLabelId = prefs[Keys.LAST_STUDIED_LABEL_ID] ?: -1L,
-            hintsEnabled = prefs[Keys.HINTS_ENABLED] ?: true,
-            spacedRepetitionEnabled = prefs[Keys.SPACED_REPETITION_ENABLED] ?: true,
-            streaksEnabled = prefs[Keys.STREAKS_ENABLED] ?: true,
-            achievementsEnabled = prefs[Keys.ACHIEVEMENTS_ENABLED] ?: true,
-            insightsEnabled = prefs[Keys.INSIGHTS_ENABLED] ?: true,
-            showStudyTab = prefs[Keys.SHOW_STUDY_TAB] ?: true,
-            showAnalyticsTab = prefs[Keys.SHOW_ANALYTICS_TAB] ?: true,
-            homeShowStreak = prefs[Keys.HOME_SHOW_STREAK] ?: true,
-            homeShowContinueCard = prefs[Keys.HOME_SHOW_CONTINUE_CARD] ?: true,
-            homeShowTodayActivity = prefs[Keys.HOME_SHOW_TODAY_ACTIVITY] ?: true,
-            homeShowRecentDecks = prefs[Keys.HOME_SHOW_RECENT_DECKS] ?: true,
-            homeShowSmartShortcuts = prefs[Keys.HOME_SHOW_SMART_SHORTCUTS] ?: false,
-            homeShowAttentionDecks = prefs[Keys.HOME_SHOW_ATTENTION_DECKS] ?: false
+            profileName = prefs[Keys.PROFILE_NAME].orEmpty(),
+            advancedSettingsUnlocked = prefs[Keys.ADVANCED_SETTINGS_UNLOCKED] ?: false,
+            advancedAnalyticsEnabled = prefs[Keys.ADVANCED_ANALYTICS_ENABLED] ?: false,
+            advancedFlashcardsEnabled = prefs[Keys.ADVANCED_FLASHCARDS_ENABLED] ?: true,
+            reverseFlashcardsEnabled = prefs[Keys.REVERSE_FLASHCARDS_ENABLED] ?: false,
+            hintsEnabled = true,
+            spacedRepetitionEnabled = true,
+            streaksEnabled = true,
+            achievementsEnabled = true,
+            insightsEnabled = true,
+            showAnalyticsTab = false,
+            firstCardGuideDismissed = prefs[Keys.FIRST_CARD_GUIDE_DISMISSED] ?: false,
+            homeShowStreak = true,
+            homeShowContinueCard = true,
+            homeShowTodayActivity = true,
+            homeShowRecentDecks = true,
+            homeShowSmartShortcuts = true,
+            homeShowAttentionDecks = true
         )
     }
 
@@ -181,56 +194,28 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.LAST_STUDIED_LABEL_ID] = labelId }
     }
 
+    suspend fun setProfileName(name: String) {
+        context.settingsDataStore.edit { it[Keys.PROFILE_NAME] = name.trim() }
+    }
+
+    suspend fun setAdvancedSettingsUnlocked(unlocked: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ADVANCED_SETTINGS_UNLOCKED] = unlocked }
+    }
+
+    suspend fun setAdvancedAnalyticsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ADVANCED_ANALYTICS_ENABLED] = enabled }
+    }
+
     // Feature management setters
-    suspend fun setHintsEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HINTS_ENABLED] = enabled }
+    suspend fun setAdvancedFlashcardsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ADVANCED_FLASHCARDS_ENABLED] = enabled }
     }
 
-    suspend fun setSpacedRepetitionEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.SPACED_REPETITION_ENABLED] = enabled }
+    suspend fun setReverseFlashcardsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.REVERSE_FLASHCARDS_ENABLED] = enabled }
     }
 
-    suspend fun setStreaksEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.STREAKS_ENABLED] = enabled }
-    }
-
-    suspend fun setAchievementsEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.ACHIEVEMENTS_ENABLED] = enabled }
-    }
-
-    suspend fun setInsightsEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.INSIGHTS_ENABLED] = enabled }
-    }
-
-    suspend fun setShowStudyTab(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.SHOW_STUDY_TAB] = visible }
-    }
-
-    suspend fun setShowAnalyticsTab(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.SHOW_ANALYTICS_TAB] = visible }
-    }
-
-    suspend fun setHomeShowStreak(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_STREAK] = visible }
-    }
-
-    suspend fun setHomeShowContinueCard(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_CONTINUE_CARD] = visible }
-    }
-
-    suspend fun setHomeShowTodayActivity(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_TODAY_ACTIVITY] = visible }
-    }
-
-    suspend fun setHomeShowRecentDecks(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_RECENT_DECKS] = visible }
-    }
-
-    suspend fun setHomeShowSmartShortcuts(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_SMART_SHORTCUTS] = visible }
-    }
-
-    suspend fun setHomeShowAttentionDecks(visible: Boolean) {
-        context.settingsDataStore.edit { it[Keys.HOME_SHOW_ATTENTION_DECKS] = visible }
+    suspend fun setFirstCardGuideDismissed(dismissed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.FIRST_CARD_GUIDE_DISMISSED] = dismissed }
     }
 }

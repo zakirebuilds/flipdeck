@@ -82,13 +82,13 @@ import com.example.data.AnalyticsTimeframe
 import com.example.data.DeckPerformance
 import com.example.data.FlashcardWithLabel
 import com.example.data.InsightTone
+import com.example.data.LabelStudyShare
 import com.example.data.OverallProgressStats
 import com.example.data.StreakCalculator
 import com.example.data.StreakSummary
 import com.example.data.StudyInsight
 import com.example.data.StudySession
 import com.example.ui.components.AccuracyTrendChart
-import com.example.ui.components.ActivityHeatmapGrid
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EditorialCard
 import com.example.ui.components.ForecastBarChart
@@ -100,21 +100,20 @@ import com.example.ui.components.ProgressionLineChart
 import com.example.ui.components.RatingBreakdownCard
 import com.example.ui.components.SectionHeading
 import com.example.ui.components.StatusLegendItem
-import com.example.ui.components.StreakCalendarCard
 import com.example.ui.components.WeekComparisonChart
 import com.example.ui.components.formatLastReviewed
+import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
 
 enum class AnalyticsSection(val label: String) {
     OVERVIEW("Overview"),
     ACTIVITY("Activity"),
-    MEMORY("Memory"),
-    AWARDS("Awards")
+    MEMORY("Memory")
 }
 
 /**
- * Comprehensive real-data Analytics workspace with 4 cohesive views:
- * Overview, Activity, Memory & Retention, and Streaks & Achievements.
+ * Advanced real-data Analytics workspace with 3 focused views:
+ * Overview, Activity, and Memory & Retention (calendar & awards live simply in Profile).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,15 +121,10 @@ fun ProgressScreen(
     overall: OverallProgressStats,
     streak: StreakSummary,
     analytics: AnalyticsSnapshot,
-    achievements: List<AchievementStatus>,
     dailyGoal: Int,
-    graceDayEnabled: Boolean,
     onOpenLabelProgress: (Long) -> Unit,
     onResetAllProgress: () -> Unit,
     initialSection: AnalyticsSection = AnalyticsSection.OVERVIEW,
-    insightsEnabled: Boolean = true,
-    streaksEnabled: Boolean = true,
-    achievementsEnabled: Boolean = true,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -138,15 +132,9 @@ fun ProgressScreen(
         BackHandler(onBack = onBack)
     }
 
-    val visibleSections = remember(streaksEnabled, achievementsEnabled) {
-        AnalyticsSection.entries.filter {
-            it != AnalyticsSection.AWARDS || streaksEnabled || achievementsEnabled
-        }
-    }
-    var selectedSection by remember(initialSection, visibleSections) {
-        mutableStateOf(
-            if (initialSection in visibleSections) initialSection else AnalyticsSection.OVERVIEW
-        )
+    val visibleSections = AnalyticsSection.entries
+    var selectedSection by remember(initialSection) {
+        mutableStateOf(initialSection)
     }
     var timeframe by remember { mutableStateOf(AnalyticsTimeframe.WEEK) }
     var showStudyTime by remember { mutableStateOf(false) }
@@ -177,7 +165,7 @@ fun ProgressScreen(
                     },
                     title = {
                         Text(
-                            text = if (selectedSection == AnalyticsSection.AWARDS) "Achievements" else "Analytics",
+                            text = "Advanced analytics",
                             style = MaterialTheme.typography.titleLarge
                         )
                     }
@@ -205,6 +193,11 @@ fun ProgressScreen(
                         )
                 ) {
                     if (onBack == null) {
+                        Text(
+                            text = "INSIGHTS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Text(
                             text = "Analytics",
                             style = MaterialTheme.typography.displaySmall,
@@ -243,7 +236,7 @@ fun ProgressScreen(
                     }
                 }
 
-                if (!hasAnyActivity && selectedSection != AnalyticsSection.AWARDS) {
+                if (!hasAnyActivity) {
                     EmptyProgressView(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -374,8 +367,18 @@ fun ProgressScreen(
                                     }
                                 }
 
+                                // Color-coded subject/label study distribution
+                                if (analytics.labelStudyShares.isNotEmpty()) {
+                                    item {
+                                        LabelStudyShareCard(
+                                            shares = analytics.labelStudyShares,
+                                            onOpenLabelProgress = onOpenLabelProgress
+                                        )
+                                    }
+                                }
+
                                 // Intelligent real-data insights
-                                if (insightsEnabled && analytics.insights.isNotEmpty()) {
+                                if (analytics.insights.isNotEmpty()) {
                                     item {
                                         SectionHeading(
                                             title = "Study insights",
@@ -438,9 +441,6 @@ fun ProgressScreen(
                                     )
                                 }
                                 item {
-                                    ActivityHeatmapGrid(weeks = analytics.heatmapWeeks)
-                                }
-                                item {
                                     WeekComparisonChart(comparison = analytics.weekComparison)
                                 }
                                 item {
@@ -457,6 +457,14 @@ fun ProgressScreen(
                                 }
                                 item {
                                     ForecastBarChart(days = analytics.upcomingDue7Days)
+                                }
+                                if (analytics.labelStudyShares.isNotEmpty()) {
+                                    item {
+                                        LabelStudyShareCard(
+                                            shares = analytics.labelStudyShares,
+                                            onOpenLabelProgress = onOpenLabelProgress
+                                        )
+                                    }
                                 }
                                 if (analytics.deckPerformances.any { it.totalReviews > 0 }) {
                                     item {
@@ -502,48 +510,6 @@ fun ProgressScreen(
                                     }
                                 }
                             }
-
-                            AnalyticsSection.AWARDS -> {
-                                if (streaksEnabled) {
-                                    item {
-                                        StreakMilestonesCard(
-                                            streak = streak,
-                                            graceDayEnabled = graceDayEnabled
-                                        )
-                                    }
-                                    item {
-                                        StreakCalendarCard(
-                                            activeDayKeys = streak.activeDayKeys,
-                                            graceProtectedDates = streak.graceProtectedDates
-                                        )
-                                    }
-                                }
-                                if (achievementsEnabled) {
-                                    item {
-                                        val unlockedCount = achievements.count { it.isUnlocked }
-                                        SectionHeading(
-                                            title = "Achievements",
-                                            subtitle = "$unlockedCount of ${achievements.size} unlocked"
-                                        )
-                                    }
-                                    items(achievements.chunked(2)) { pair ->
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            pair.forEach { item ->
-                                                AchievementBadgeCard(
-                                                    status = item,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                            if (pair.size == 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -571,10 +537,20 @@ private fun OverviewHeroCard(
     streak: StreakSummary
 ) {
     val studyColors = LocalStudyColors.current
-    EditorialCard(cornerRadius = 24.dp) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = studyColors.heroContainer,
+        shadowElevation = if (studyColors.isDark) 0.dp else 4.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(studyColors.heroContainerTop, studyColors.heroContainer)
+                    )
+                )
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -583,13 +559,13 @@ private fun OverviewHeroCard(
                 Text(
                     text = "WEEKLY STUDY GOAL",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = studyColors.heroAccent
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "${analytics.weeklyReviews} / ${analytics.weeklyGoal}",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                    color = studyColors.onHero
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -599,30 +575,30 @@ private fun OverviewHeroCard(
                         "${analytics.weeklyGoal - analytics.weeklyReviews} reviews remaining this week"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = studyColors.heroMuted
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
-                        shape = CircleShape,
-                        color = studyColors.bookmarkContainer
+                        shape = RoundedCornerShape(7.dp),
+                        color = studyColors.heroAccent.copy(alpha = 0.18f)
                     ) {
                         Text(
                             text = "${streak.currentStreak}d streak",
                             style = MaterialTheme.typography.labelSmall,
-                            color = studyColors.onBookmarkContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = studyColors.heroAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        shape = RoundedCornerShape(7.dp),
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.1f)
                     ) {
                         Text(
                             text = "${streak.totalActiveDays} active days",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = studyColors.onHero.copy(alpha = 0.9f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -631,17 +607,21 @@ private fun OverviewHeroCard(
             GoalRing(
                 progress = analytics.weeklyGoalProgress,
                 size = 86.dp,
-                strokeWidth = 9.dp,
+                strokeWidth = 8.dp,
                 activeColor = if (analytics.weeklyReviews >= analytics.weeklyGoal) {
-                    studyColors.knew
+                    androidx.compose.ui.graphics.Color(0xFF83CA9F)
                 } else {
-                    MaterialTheme.colorScheme.primary
-                }
+                    studyColors.heroAccent
+                },
+                trackColor = studyColors.heroTrack
             ) {
                 Text(
                     text = "${(analytics.weeklyGoalProgress * 100).toInt()}%",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = studyColors.onHero
                 )
             }
         }
@@ -692,10 +672,112 @@ private fun InsightCard(insight: StudyInsight) {
 }
 
 @Composable
+private fun LabelStudyShareCard(
+    shares: List<LabelStudyShare>,
+    onOpenLabelProgress: (Long) -> Unit
+) {
+    EditorialCard(modifier = Modifier.testTag("label_study_share_card")) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "Study by label",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Color-coded share of your reviews across subjects",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                shares.forEach { share ->
+                    val segColor = LabelStyleUi.resolveColor(share.colorKey)
+                    Box(
+                        modifier = Modifier
+                            .weight(share.shareFraction.coerceAtLeast(0.03f))
+                            .height(14.dp)
+                            .background(segColor)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shares.forEach { share ->
+                    val segColor = LabelStyleUi.resolveColor(share.colorKey)
+                    val segIcon = LabelStyleUi.resolveIcon(share.iconKey)
+                    Surface(
+                        onClick = { onOpenLabelProgress(share.labelId) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = segColor.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("label_share_row_${share.labelId}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(segColor.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = segIcon,
+                                    contentDescription = null,
+                                    tint = segColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = share.labelName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${share.reviews} review${if (share.reviews == 1) "" else "s"} · ${AnalyticsEngine.formatDurationCompact(share.studyTimeMs)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "${share.sharePercent}%",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = segColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DeckAnalyticsSummaryRow(
     deck: DeckPerformance,
     onClick: () -> Unit
 ) {
+    val labelColor = LabelStyleUi.resolveColor(deck.colorKey)
+    val labelIcon = LabelStyleUi.resolveIcon(deck.iconKey)
     EditorialCard(
         cornerRadius = 18.dp,
         onClick = onClick,
@@ -706,6 +788,21 @@ private fun DeckAnalyticsSummaryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(labelColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = labelIcon,
+                        contentDescription = null,
+                        tint = labelColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = deck.labelName,
@@ -744,7 +841,6 @@ private fun DeckAnalyticsSummaryRow(
 
 @Composable
 private fun DeckPerformanceComparisonCard(decks: List<DeckPerformance>) {
-    val studyColors = LocalStudyColors.current
     val rated = decks.filter { it.totalReviews > 0 }.sortedByDescending { it.accuracyPercent ?: 0 }.take(6)
 
     EditorialCard {
@@ -758,19 +854,32 @@ private fun DeckPerformanceComparisonCard(decks: List<DeckPerformance>) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rated.forEach { d ->
                     val acc = d.accuracyPercent ?: 0
+                    val labelColor = LabelStyleUi.resolveColor(d.colorKey)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = d.labelName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 modifier = Modifier.weight(1f)
-                            )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(labelColor)
+                                )
+                                Text(
+                                    text = d.labelName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = "$acc% · ${d.totalReviews} rev",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -779,7 +888,7 @@ private fun DeckPerformanceComparisonCard(decks: List<DeckPerformance>) {
                         }
                         LinearProgressIndicator(
                             progress = { (acc / 100f).coerceIn(0f, 1f) },
-                            color = if (acc >= 80) studyColors.knew else if (acc >= 60) studyColors.bookmark else studyColors.again,
+                            color = labelColor,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier
@@ -1153,7 +1262,7 @@ private fun EmptyProgressView(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Complete your first study session to unlock real accuracy trends, activity heatmaps, forecasts, and insights.",
+            text = "Complete your first study session to unlock real accuracy trends, forecasts, and insights.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

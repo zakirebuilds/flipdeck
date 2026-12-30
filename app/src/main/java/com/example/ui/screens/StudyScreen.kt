@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,12 +38,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -103,7 +107,9 @@ fun StudyScreen(
     onStudyAgain: () -> Unit,
     onExit: () -> Unit,
     hintsEnabled: Boolean = true,
-    spacedRepetitionEnabled: Boolean = true
+    spacedRepetitionEnabled: Boolean = true,
+    advancedFlashcardsEnabled: Boolean = false,
+    reverseFlashcardsEnabled: Boolean = false
 ) {
     BackHandler(onBack = onExit)
 
@@ -112,6 +118,15 @@ fun StudyScreen(
     var liveElapsedMs by remember(state.sessionStartedAt) { mutableLongStateOf(state.elapsedMs) }
     var showHint by remember(state.currentCard?.id, state.completedCount, state.requeuedTick) {
         mutableStateOf(false)
+    }
+    var revealedAnswerIndices by remember(
+        state.currentCard?.id,
+        state.completedCount,
+        state.requeuedTick,
+        reverseFlashcardsEnabled,
+        advancedFlashcardsEnabled
+    ) {
+        mutableStateOf(emptySet<Int>())
     }
 
     LaunchedEffect(state.sessionStartedAt, state.isFinished) {
@@ -268,6 +283,31 @@ fun StudyScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (reverseFlashcardsEnabled) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.testTag("study_reversed_badge")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapHoriz,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.reverse_mode_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -356,24 +396,64 @@ fun StudyScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (currentCard != null) {
-                            key(currentCard.id, state.completedCount, state.requeuedTick) {
-                                FlippableStudyCard(
-                                    card = currentCard,
-                                    isFlipped = state.isFlipped,
-                                    onFlip = onFlipCard,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(360.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 372.dp)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                // Subtle stacked physical index-card layers peeking behind the active card
+                                if (state.remainingCount > 2) {
+                                    Surface(
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.9f)
+                                            .fillMaxHeight(0.94f)
+                                            .offset(y = 14.dp)
+                                    ) {}
+                                }
+                                if (state.remainingCount > 1) {
+                                    Surface(
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shadowElevation = if (studyColors.isDark) 0.dp else 1.dp,
+                                        border = BorderStroke(
+                                            width = 0.8.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.95f)
+                                            .fillMaxHeight(0.97f)
+                                            .offset(y = 7.dp)
+                                    ) {}
+                                }
+                                key(currentCard.id, state.completedCount, state.requeuedTick) {
+                                    FlippableStudyCard(
+                                        card = currentCard,
+                                        isFlipped = state.isFlipped,
+                                        advancedFlashcardsEnabled = advancedFlashcardsEnabled,
+                                        reverseFlashcardsEnabled = reverseFlashcardsEnabled,
+                                        revealedAnswerIndices = revealedAnswerIndices,
+                                        onRevealAnswer = { index ->
+                                            revealedAnswerIndices = revealedAnswerIndices + index
+                                        },
+                                        onFlip = onFlipCard,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(0.95f)
+                                    )
+                                }
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Subtle optional Hint reveal (only visible when card has a hint, hints enabled, and showing front)
+                    // Subtle optional Hint reveal (only visible when card has a hint, hints enabled, normal direction, and showing front)
                     val activeHint = currentCard?.hint?.trim()?.takeIf { it.isNotEmpty() }
-                    if (hintsEnabled && !state.isFlipped && activeHint != null) {
+                    if (hintsEnabled && !reverseFlashcardsEnabled && !state.isFlipped && activeHint != null) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -551,11 +631,12 @@ private fun RatingButton(
     Surface(
         modifier = modifier
             .height(64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.14f))
     ) {
         Column(
             modifier = Modifier
@@ -564,18 +645,26 @@ private fun RatingButton(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Box(
+                modifier = Modifier
+                    .width(18.dp)
+                    .height(2.5.dp)
+                    .clip(CircleShape)
+                    .background(contentColor.copy(alpha = 0.5f))
+            )
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
                 maxLines = 1
             )
             if (intervalLabel != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = intervalLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = contentColor.copy(alpha = 0.82f),
                     maxLines = 1
                 )
             }
@@ -587,6 +676,10 @@ private fun RatingButton(
 private fun FlippableStudyCard(
     card: Flashcard,
     isFlipped: Boolean,
+    advancedFlashcardsEnabled: Boolean,
+    reverseFlashcardsEnabled: Boolean,
+    revealedAnswerIndices: Set<Int>,
+    onRevealAnswer: (Int) -> Unit,
     onFlip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -599,102 +692,166 @@ private fun FlippableStudyCard(
         label = "card_flip_rotation"
     )
     val showBack = rotation > 90f
-    val sideLabel = if (showBack) {
+    val showOriginalBackSide = if (reverseFlashcardsEnabled) !showBack else showBack
+    val orderedAnswers = remember(card.answersJson, card.back) { card.answerList }
+    val showMultiAnswers = advancedFlashcardsEnabled && showOriginalBackSide && orderedAnswers.size > 1
+    val sideLabel = if (showOriginalBackSide) {
         stringResource(R.string.card_back_tag)
     } else {
         stringResource(R.string.card_front_tag)
     }
     val flipDescription = stringResource(R.string.flip_card_cd, sideLabel)
 
-    Surface(
-        modifier = modifier
+    val outerModifier = if (showMultiAnswers) {
+        modifier
             .graphicsLayer {
                 rotationY = rotation
                 cameraDistance = 12f * density
             }
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .testTag("study_flashcard")
+    } else {
+        modifier
+            .graphicsLayer {
+                rotationY = rotation
+                cameraDistance = 12f * density
+            }
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onFlip)
             .semantics { contentDescription = flipDescription }
-            .testTag("study_flashcard"),
-        shape = RoundedCornerShape(28.dp),
+            .testTag("study_flashcard")
+    }
+
+    val studyColors = LocalStudyColors.current
+    Surface(
+        modifier = outerModifier,
+        shape = RoundedCornerShape(22.dp),
         color = if (showBack) {
-            MaterialTheme.colorScheme.primaryContainer
+            studyColors.heroContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLowest
         },
         border = BorderStroke(
-            width = 1.dp,
+            width = if (studyColors.isDark) 1.dp else 0.8.dp,
             color = if (showBack) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                studyColors.heroTrack
             } else {
-                MaterialTheme.colorScheme.outline
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
             }
         ),
-        shadowElevation = 4.dp
+        shadowElevation = if (studyColors.isDark) 0.dp else 6.dp
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     if (showBack) rotationY = 180f
                 }
-                .padding(horizontal = 28.dp, vertical = 24.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (showBack) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                modifier = Modifier.align(Alignment.TopCenter)
-            ) {
-                Text(
-                    text = sideLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (showBack) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
-
-            Column(
+            // Classic library index-card top accent rule
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
                     .fillMaxWidth()
-                    .padding(vertical = 40.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .height(4.dp)
+                    .background(
+                        if (showBack) studyColors.heroAccent
+                        else MaterialTheme.colorScheme.primary
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
-                Text(
-                    text = if (showBack) card.back else card.front,
-                    style = if (showBack) {
-                        MaterialTheme.typography.headlineMedium
-                    } else {
-                        MaterialTheme.typography.headlineLarge
-                    },
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
                     color = if (showBack) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        Color.White.copy(alpha = 0.1f)
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     },
-                    textAlign = TextAlign.Center
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .then(
+                            if (showMultiAnswers) {
+                                Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onFlip)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Text(
+                        text = sideLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (showBack) {
+                            studyColors.heroAccent
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+
+            if (showMultiAnswers) {
+                MultiAnswerRevealList(
+                    answers = orderedAnswers,
+                    revealedIndices = revealedAnswerIndices,
+                    onBackSurface = showBack,
+                    onReveal = onRevealAnswer,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(top = 34.dp, bottom = 34.dp)
                 )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (showOriginalBackSide) card.back else card.front,
+                        style = if (showBack) {
+                            MaterialTheme.typography.headlineMedium
+                        } else {
+                            MaterialTheme.typography.headlineLarge
+                        },
+                        color = if (showBack) {
+                            studyColors.onHero
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(
+                        if (showMultiAnswers) {
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onFlip)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Flip,
                     contentDescription = null,
                     tint = if (showBack) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f)
+                        studyColors.heroMuted.copy(alpha = 0.85f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     },
@@ -708,12 +865,187 @@ private fun FlippableStudyCard(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (showBack) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                        studyColors.heroMuted.copy(alpha = 0.85f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                     }
                 )
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiAnswerRevealList(
+    answers: List<String>,
+    revealedIndices: Set<Int>,
+    onBackSurface: Boolean,
+    onReveal: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val studyColors = LocalStudyColors.current
+    val secondaryTextColor = if (onBackSurface) {
+        studyColors.heroMuted
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "${stringResource(R.string.answer_count_many, answers.size)} · ${
+                stringResource(R.string.answers_revealed_progress, revealedIndices.size, answers.size)
+            }",
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = secondaryTextColor,
+            modifier = Modifier.testTag("multi_answer_summary")
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            answers.forEachIndexed { index, answer ->
+            val isRevealed = index in revealedIndices
+            val rowContainerColor = when {
+                isRevealed && onBackSurface -> MaterialTheme.colorScheme.surfaceContainerLowest
+                isRevealed -> studyColors.knewContainer.copy(alpha = 0.45f)
+                onBackSurface -> Color.White.copy(alpha = 0.08f)
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            val rowBorderColor = if (isRevealed) {
+                studyColors.heroAccent.copy(alpha = 0.75f)
+            } else if (onBackSurface) {
+                studyColors.heroTrack
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = rowContainerColor,
+                border = BorderStroke(1.dp, rowBorderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = true) {
+                        if (!isRevealed) onReveal(index)
+                    }
+                    .testTag("answer_reveal_item_$index")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRevealed) studyColors.knewContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (isRevealed) studyColors.onKnewContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (isRevealed) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = answer,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = studyColors.knew,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.answer_revealed_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = studyColors.knew
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .height(10.dp)
+                                        .clip(CircleShape)
+                                        .background(secondaryTextColor.copy(alpha = 0.2f))
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.55f)
+                                        .height(10.dp)
+                                        .clip(CircleShape)
+                                        .background(secondaryTextColor.copy(alpha = 0.14f))
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = secondaryTextColor,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.tap_to_reveal_answer),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryTextColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 }

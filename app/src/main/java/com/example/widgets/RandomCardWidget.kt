@@ -37,6 +37,7 @@ import androidx.glance.text.TextStyle
 import com.example.R
 import com.example.data.AppDatabase
 import com.example.data.FlashcardRepository
+import com.example.data.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -59,7 +60,8 @@ class RandomCardWidget : GlanceAppWidget() {
             val repo = FlashcardRepository(AppDatabase.getInstance(context))
             val labelsById = repo.getAllLabelsOnce().associateBy { it.id }
             val allCards = repo.getAllCardsOnce()
-            Triple(labelsById, allCards, context.getString(R.string.widget_all_labels))
+            val settings = SettingsRepository(context).getSettingsOnce()
+            Triple(labelsById, allCards, settings)
         }
 
         provideContent {
@@ -68,7 +70,8 @@ class RandomCardWidget : GlanceAppWidget() {
             val storedCardId = prefs[RandomCardWidgetKeys.CURRENT_CARD_ID] ?: -1L
             val isRevealed = prefs[RandomCardWidgetKeys.IS_REVEALED] ?: false
 
-            val (labelsById, allCards, allLabelsText) = loaded
+            val (labelsById, allCards, settings) = loaded
+            val allLabelsText = context.getString(R.string.widget_all_labels)
             val pool = if (selectedLabelId > 0L) {
                 allCards.filter { it.labelId == selectedLabelId }
             } else {
@@ -80,18 +83,33 @@ class RandomCardWidget : GlanceAppWidget() {
             } else {
                 currentCard?.let { labelsById[it.labelId]?.name } ?: allLabelsText
             }
+            val backText = currentCard?.let { card ->
+                if (settings.advancedFlashcardsEnabled && card.isMultiAnswer) {
+                    card.answerList.mapIndexed { idx, ans -> "${idx + 1}. $ans" }.joinToString("\n")
+                } else {
+                    card.back
+                }
+            }
+            val questionText = if (settings.reverseFlashcardsEnabled) backText else currentCard?.front
+            val answerText = if (settings.reverseFlashcardsEnabled) currentCard?.front else backText
+            val questionTag = context.getString(
+                if (settings.reverseFlashcardsEnabled) R.string.card_back_tag else R.string.card_front_tag
+            )
+            val answerTag = context.getString(
+                if (settings.reverseFlashcardsEnabled) R.string.card_front_tag else R.string.card_back_tag
+            )
 
             GlanceTheme {
                 RandomCardContent(
                     labelName = labelHeader,
-                    front = currentCard?.front,
-                    back = currentCard?.back,
+                    front = questionText,
+                    back = answerText,
                     isRevealed = isRevealed,
                     emptyText = context.getString(R.string.widget_no_cards),
                     tapHint = context.getString(R.string.widget_tap_reveal),
                     nextLabel = context.getString(R.string.widget_next_card),
-                    frontTag = context.getString(R.string.card_front_tag),
-                    backTag = context.getString(R.string.card_back_tag)
+                    frontTag = questionTag,
+                    backTag = answerTag
                 )
             }
         }

@@ -49,9 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.BackupCard
+import com.example.data.BackupFolder
 import com.example.data.DuplicateImportMode
 import com.example.ui.ImportPreviewState
 import com.example.ui.ImportTargetMode
+import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
 
 private enum class TargetChoice {
@@ -169,13 +172,13 @@ fun JsonImportPreviewDialog(
                             modifier = Modifier.weight(1f)
                         )
                         PreviewStatPill(
-                            value = preview.totalCards.toString(),
-                            label = if (preview.totalCards == 1) "Card" else "Cards",
+                            value = preview.totalFolders.toString(),
+                            label = if (preview.totalFolders == 1) "Folder" else "Folders",
                             modifier = Modifier.weight(1f)
                         )
                         PreviewStatPill(
-                            value = preview.cardsWithHints.toString(),
-                            label = "Hints",
+                            value = preview.totalCards.toString(),
+                            label = if (preview.totalCards == 1) "Card" else "Cards",
                             modifier = Modifier.weight(1f)
                         )
                         PreviewStatPill(
@@ -183,6 +186,18 @@ fun JsonImportPreviewDialog(
                             label = "Dupes",
                             highlight = duplicateCount > 0,
                             modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (preview.cardsWithHints > 0 || preview.multiAnswerCardsCount > 0) {
+                        val extras = buildList {
+                            if (preview.cardsWithHints > 0) add("${preview.cardsWithHints} with hints")
+                            if (preview.multiAnswerCardsCount > 0) add("${preview.multiAnswerCardsCount} multi-answer")
+                        }.joinToString(" · ")
+                        Text(
+                            text = extras,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp)
                         )
                     }
 
@@ -322,11 +337,31 @@ fun JsonImportPreviewDialog(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val flatCards = remember(preview) {
+                            fun collectFromFolder(
+                                path: String,
+                                colorKey: String?,
+                                iconKey: String?,
+                                folder: BackupFolder
+                            ): List<PreviewCardRow> {
+                                val here = "$path / ${folder.name}"
+                                val direct = folder.cards.map { PreviewCardRow(here, colorKey, iconKey, it) }
+                                val nested = folder.folders.flatMap {
+                                    collectFromFolder(here, colorKey, iconKey, it)
+                                }
+                                return direct + nested
+                            }
                             preview.payload.labels.flatMap { lbl ->
-                                lbl.cards.map { lbl.name to it }
+                                val direct = lbl.cards.map { PreviewCardRow(lbl.name, lbl.color, lbl.icon, it) }
+                                val nested = lbl.folders.flatMap {
+                                    collectFromFolder(lbl.name, lbl.color, lbl.icon, it)
+                                }
+                                direct + nested
                             }
                         }
-                        flatCards.take(12).forEach { (deckName, card) ->
+                        flatCards.take(12).forEach { entry ->
+                            val card = entry.card
+                            val badgeColor = LabelStyleUi.resolveColor(entry.colorKey)
+                            val badgeIcon = LabelStyleUi.resolveIcon(entry.iconKey)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -338,16 +373,27 @@ fun JsonImportPreviewDialog(
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        color = badgeColor.copy(alpha = 0.14f)
                                     ) {
-                                        Text(
-                                            text = deckName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = badgeIcon,
+                                                contentDescription = null,
+                                                tint = badgeColor,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = entry.pathLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = badgeColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     Text(
                                         text = card.front,
@@ -357,12 +403,23 @@ fun JsonImportPreviewDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = card.back,
+                                        text = if (card.answers.size > 1) {
+                                            card.answers.mapIndexed { idx, ans -> "${idx + 1}. $ans" }.joinToString("\n")
+                                        } else {
+                                            card.back
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = if (card.answers.size > 1) 4 else 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (card.answers.size > 1) {
+                                        Text(
+                                            text = "${card.answers.size} answers",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                     if (!card.hint.isNullOrBlank()) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -500,3 +557,10 @@ private fun TargetOptionRow(
         }
     }
 }
+
+private data class PreviewCardRow(
+    val pathLabel: String,
+    val colorKey: String?,
+    val iconKey: String?,
+    val card: BackupCard
+)

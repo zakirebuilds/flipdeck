@@ -1,283 +1,116 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import com.example.data.AchievementStatus
 import com.example.ui.theme.LocalStudyColors
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
- * Tasteful, restrained celebration dialog when the user reaches a streak milestone
- * (3, 7, 14, 30, 60, 100, or 365 days).
+ * Brief, non-blocking floating notification banner for unlocked achievements and streak milestones.
+ * Auto-dismisses after a few seconds or when tapped.
  */
 @Composable
-fun MilestoneCelebrationDialog(
-    days: Int,
-    onDismiss: () -> Unit
+fun AchievementNotificationBanner(
+    visible: Boolean,
+    title: String,
+    subtitle: String,
+    isMilestone: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val studyColors = LocalStudyColors.current
-    val pulse = remember { Animatable(0f) }
-    val scale = remember { Animatable(0.75f) }
 
-    LaunchedEffect(days) {
-        scale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
-        )
-        pulse.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
-        )
-    }
-
-    val message = when (days) {
-        3 -> "Three days in a row. Nice start."
-        7 -> "A whole week of studying. Keep it going."
-        14 -> "Two weeks already. You're building a solid routine."
-        30 -> "30 days. That's some serious consistency."
-        60 -> "Two months of keeping up with your reviews. Well done."
-        100 -> "100 days. That's a lot of progress."
-        365 -> "One full year. You've really stuck with it."
-        else -> "Good work. Every review counts."
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 4.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                }
-        ) {
-            Column(
-                modifier = Modifier.padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier.size(120.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val ringColor = studyColors.bookmark
-                    val accentColor = MaterialTheme.colorScheme.primary
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val radius = size.minDimension / 2f
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        drawCircle(
-                            color = ringColor.copy(alpha = (1f - pulse.value) * 0.25f),
-                            radius = radius * (0.65f + 0.35f * pulse.value),
-                            center = center
-                        )
-                        // Subtle geometric burst rays
-                        for (i in 0 until 8) {
-                            val angle = (i * 45.0) * (Math.PI / 180.0)
-                            val startDist = radius * 0.62f
-                            val endDist = radius * (0.72f + 0.25f * pulse.value)
-                            drawLine(
-                                color = if (i % 2 == 0) ringColor.copy(alpha = 0.65f)
-                                else accentColor.copy(alpha = 0.45f),
-                                start = Offset(
-                                    center.x + (cos(angle) * startDist).toFloat(),
-                                    center.y + (sin(angle) * startDist).toFloat()
-                                ),
-                                end = Offset(
-                                    center.x + (cos(angle) * endDist).toFloat(),
-                                    center.y + (sin(angle) * endDist).toFloat()
-                                ),
-                                strokeWidth = 3.dp.toPx()
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(studyColors.bookmarkContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = studyColors.bookmark,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "$days-day milestone",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(22.dp))
-                Button(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Text("Continue")
-                }
-            }
+    LaunchedEffect(visible, title, subtitle) {
+        if (visible) {
+            delay(3_200L)
+            onDismiss()
         }
     }
-}
 
-/**
- * Refined dialog announcing newly unlocked achievement badges.
- */
-@Composable
-fun AchievementUnlockDialog(
-    achievements: List<AchievementStatus>,
-    onDismiss: () -> Unit
-) {
-    val studyColors = LocalStudyColors.current
-    val scale = remember { Animatable(0.82f) }
-
-    LaunchedEffect(achievements) {
-        scale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-        )
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + slideInVertically { -it },
+        exit = fadeOut() + slideOutVertically { -it },
+        modifier = modifier
+    ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 4.dp,
+            shape = RoundedCornerShape(16.dp),
+            color = studyColors.heroContainer,
+            border = BorderStroke(1.dp, studyColors.heroAccent.copy(alpha = 0.4f)),
+            shadowElevation = 6.dp,
             modifier = Modifier
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                }
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onDismiss)
+                .testTag("celebration_notification_banner")
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(studyColors.knewContainer),
+                        .background(studyColors.heroAccent.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.WorkspacePremium,
+                        imageVector = if (isMilestone) Icons.Rounded.LocalFireDepartment
+                        else Icons.Rounded.WorkspacePremium,
                         contentDescription = null,
-                        tint = studyColors.knew,
-                        modifier = Modifier.size(34.dp)
+                        tint = studyColors.heroAccent,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = if (achievements.size == 1) "Achievement unlocked"
-                    else "${achievements.size} achievements unlocked",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    achievements.take(4).forEach { badge ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = studyColors.bookmark,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = badge.definition.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = badge.definition.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Text("Nice")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = studyColors.onHero,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = studyColors.heroMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

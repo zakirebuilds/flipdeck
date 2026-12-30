@@ -20,9 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -33,20 +32,18 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,10 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,10 +67,10 @@ import com.example.data.Label
 import com.example.data.LabelWithStats
 import com.example.data.OverallProgressStats
 import com.example.ui.components.ConfirmActionDialog
-import com.example.ui.components.EditorialCard
-import com.example.ui.components.LabelNameDialog
+import com.example.ui.components.LabelEditorDialog
 import com.example.ui.components.MasteryProgressBar
-import com.example.ui.theme.LocalStudyColors
+import com.example.ui.components.SpineDeckCard
+import com.example.ui.theme.LabelStyleUi
 
 private enum class DeckSort(val label: String) {
     RECENT("Recent"),
@@ -81,7 +80,8 @@ private enum class DeckSort(val label: String) {
 }
 
 /**
- * Decks management screen with search, sort, import, and per-deck CRUD/study actions.
+ * Decks (Labels) library presented as tactile spine-bound subject cards with
+ * search, sort pills, import, and per-label folder/card navigation.
  */
 @Composable
 fun LabelsScreen(
@@ -92,14 +92,14 @@ fun LabelsScreen(
     onOpenLabelProgress: (Long) -> Unit,
     onStudyLabel: (Label) -> Unit,
     onOpenSearch: (SearchFilter) -> Unit,
-    onCreateLabel: (String) -> Unit,
-    onRenameLabel: (Label, String) -> Unit,
+    onCreateLabel: (name: String, colorKey: String, iconKey: String) -> Unit,
+    onUpdateLabel: (label: Label, name: String, colorKey: String, iconKey: String) -> Unit,
     onDeleteLabel: (Label) -> Unit,
     onImportClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
-    var labelToRename by remember { mutableStateOf<Label?>(null) }
+    var labelToEdit by remember { mutableStateOf<Label?>(null) }
     var labelToDelete by remember { mutableStateOf<Label?>(null) }
     var sortMode by remember { mutableStateOf(DeckSort.RECENT) }
 
@@ -127,7 +127,7 @@ fun LabelsScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(14.dp),
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.create_label)) },
+                    text = { Text("New label") },
                     modifier = Modifier.testTag("create_label_fab")
                 )
             }
@@ -147,7 +147,7 @@ fun LabelsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
+                        .padding(start = 24.dp, end = 8.dp, top = 16.dp, bottom = 10.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -155,15 +155,21 @@ fun LabelsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
+                                text = "LIBRARY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
                                 text = stringResource(R.string.nav_labels),
                                 style = MaterialTheme.typography.displaySmall,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (labels.isEmpty()) {
-                                    stringResource(R.string.labels_subtitle)
+                                    "Create your first label with a color and icon"
                                 } else {
-                                    "${labels.size} deck${if (labels.size == 1) "" else "s"} · ${overall.totalCards} cards · ${overall.dueTodayCount} due"
+                                    "${labels.size} label${if (labels.size == 1) "" else "s"} · ${overall.totalCards} cards · ${overall.dueTodayCount} due"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -192,7 +198,7 @@ fun LabelsScreen(
                     }
 
                     if (labels.size > 1) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
@@ -200,15 +206,24 @@ fun LabelsScreen(
                                 .padding(end = 16.dp)
                         ) {
                             DeckSort.entries.forEach { option ->
-                                FilterChip(
-                                    selected = sortMode == option,
-                                    onClick = { sortMode = option },
-                                    label = { Text(option.label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                val selected = sortMode == option
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.onBackground
+                                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { sortMode = option }
+                                ) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.background
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -227,34 +242,23 @@ fun LabelsScreen(
                         contentPadding = PaddingValues(
                             start = 20.dp,
                             end = 20.dp,
-                            top = 6.dp,
+                            top = 4.dp,
                             bottom = 104.dp
                         ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        item {
-                            EditorialCard(cornerRadius = 16.dp) {
-                                sortedLabels.forEachIndexed { index, item ->
-                                    DeckListRow(
-                                        stats = item,
-                                        accuracyPercent = perfByDeck[item.label.id]?.accuracyPercent,
-                                        onClick = { onOpenLabel(item.label.id) },
-                                        onViewProgress = { onOpenLabelProgress(item.label.id) },
-                                        onStudy = { onStudyLabel(item.label) },
-                                        onRename = { labelToRename = item.label },
-                                        onDelete = { labelToDelete = item.label }
-                                    )
-                                    if (index < sortedLabels.lastIndex) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                        )
-                                    }
-                                }
-                            }
+                        items(sortedLabels, key = { it.label.id }) { item ->
+                            DeckSpineListItem(
+                                stats = item,
+                                accuracyPercent = perfByDeck[item.label.id]?.accuracyPercent,
+                                onClick = { onOpenLabel(item.label.id) },
+                                onViewProgress = { onOpenLabelProgress(item.label.id) },
+                                onStudy = { onStudyLabel(item.label) },
+                                onEdit = { labelToEdit = item.label },
+                                onDelete = { labelToDelete = item.label }
+                            )
                         }
-                        // Ensure key-based recomposition works smoothly if scrolled inside larger lists later
-                        itemsIndexed(emptyList<LabelWithStats>()) { _, _ -> }
                     }
                 }
             }
@@ -262,26 +266,28 @@ fun LabelsScreen(
     }
 
     if (showCreateDialog) {
-        LabelNameDialog(
-            title = stringResource(R.string.create_label),
+        LabelEditorDialog(
+            title = if (labels.isEmpty()) "Create your first label" else "Create label",
             confirmLabel = stringResource(R.string.create),
             onDismiss = { showCreateDialog = false },
-            onConfirm = { name ->
-                onCreateLabel(name)
+            onConfirm = { name, colorKey, iconKey ->
+                onCreateLabel(name, colorKey, iconKey)
                 showCreateDialog = false
             }
         )
     }
 
-    labelToRename?.let { label ->
-        LabelNameDialog(
-            title = stringResource(R.string.rename_label),
+    labelToEdit?.let { label ->
+        LabelEditorDialog(
+            title = "Edit label",
             confirmLabel = stringResource(R.string.save),
             initialName = label.name,
-            onDismiss = { labelToRename = null },
-            onConfirm = { newName ->
-                onRenameLabel(label, newName)
-                labelToRename = null
+            initialColorKey = label.colorKey,
+            initialIconKey = label.iconKey,
+            onDismiss = { labelToEdit = null },
+            onConfirm = { name, colorKey, iconKey ->
+                onUpdateLabel(label, name, colorKey, iconKey)
+                labelToEdit = null
             }
         )
     }
@@ -289,7 +295,7 @@ fun LabelsScreen(
     labelToDelete?.let { label ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_label_title, label.name),
-            message = stringResource(R.string.delete_label_message),
+            message = "This will delete this label, all of its folders, and all flashcards inside it.",
             confirmText = stringResource(R.string.delete),
             onDismiss = { labelToDelete = null },
             onConfirm = {
@@ -301,17 +307,18 @@ fun LabelsScreen(
 }
 
 @Composable
-private fun DeckListRow(
+private fun DeckSpineListItem(
     stats: LabelWithStats,
     accuracyPercent: Int?,
     onClick: () -> Unit,
     onViewProgress: () -> Unit,
     onStudy: () -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val studyColors = LocalStudyColors.current
     var menuExpanded by remember { mutableStateOf(false) }
+    val labelColor = LabelStyleUi.resolveColor(stats.label.colorKey)
+    val labelIcon = LabelStyleUi.resolveIcon(stats.label.iconKey)
 
     val cardCountText = when (stats.cardCount) {
         0 -> stringResource(R.string.card_count_zero)
@@ -319,145 +326,177 @@ private fun DeckListRow(
         else -> stringResource(R.string.card_count_many, stats.cardCount)
     }
 
-    Column(
+    SpineDeckCard(
+        spineColor = labelColor,
+        spineWidth = 6.dp,
+        cornerRadius = 16.dp,
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)
             .testTag("label_card_${stats.label.id}")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 14.dp, end = 4.dp, top = 14.dp, bottom = 14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            stats.cardCount == 0 -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                            stats.knownCount == stats.cardCount -> studyColors.knew
-                            stats.dueCount > 0 -> MaterialTheme.colorScheme.primary
-                            else -> studyColors.bookmark
-                        }
-                    )
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stats.label.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                val meta = buildString {
-                    append(cardCountText)
-                    if (stats.dueCount > 0) append(" · ${stats.dueCount} due")
-                    if (stats.cardCount > 0) {
-                        val percent = (stats.knownCount * 100) / stats.cardCount
-                        append(" · $percent% mastered")
-                    }
-                    accuracyPercent?.let { append(" · $it% recall") }
-                }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (stats.cardCount > 0) {
-                TextButton(
-                    onClick = onStudy,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("study_label_button_${stats.label.id}")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(labelColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
+                        imageVector = labelIcon,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.study))
-                }
-            }
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.testTag("label_menu_${stats.label.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(
-                            R.string.more_options,
-                            stats.label.name
-                        ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = labelColor,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.view_progress)) },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.BarChart, contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onViewProgress()
-                        },
-                        modifier = Modifier.testTag("label_progress_item_${stats.label.id}")
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stats.label.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.rename)) },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.Edit, contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        },
-                        modifier = Modifier.testTag("label_rename_item_${stats.label.id}")
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.delete),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                        modifier = Modifier.testTag("label_delete_item_${stats.label.id}")
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val meta = buildString {
+                        if (stats.folderCount > 0) {
+                            append("${stats.folderCount} folder${if (stats.folderCount == 1) "" else "s"} · ")
+                        }
+                        append(cardCountText)
+                        if (stats.cardCount > 0) {
+                            val percent = (stats.knownCount * 100) / stats.cardCount
+                            append(" · $percent% mastered")
+                        }
+                        accuracyPercent?.let { append(" · $it% recall") }
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        }
 
-        if (stats.cardCount > 0) {
-            Spacer(modifier = Modifier.height(8.dp))
-            MasteryProgressBar(
-                knownCount = stats.knownCount,
-                learningCount = stats.learningCount,
-                newCount = stats.newCount,
-                height = 4.dp,
-                modifier = Modifier.padding(start = 20.dp, end = 12.dp)
-            )
+                if (stats.cardCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = labelColor.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(onClick = onStudy)
+                            .testTag("study_label_button_${stats.label.id}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.study),
+                                tint = labelColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            if (stats.dueCount > 0) {
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text(
+                                    text = "${stats.dueCount}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = labelColor
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.testTag("label_menu_${stats.label.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(
+                                R.string.more_options,
+                                stats.label.name
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.view_progress)) },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.BarChart, contentDescription = null)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onViewProgress()
+                            },
+                            modifier = Modifier.testTag("label_progress_item_${stats.label.id}")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edit name, color & icon") },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Edit, contentDescription = null)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            },
+                            modifier = Modifier.testTag("label_rename_item_${stats.label.id}")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.delete),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                            modifier = Modifier.testTag("label_delete_item_${stats.label.id}")
+                        )
+                    }
+                }
+            }
+
+            if (stats.cardCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                MasteryProgressBar(
+                    knownCount = stats.knownCount,
+                    learningCount = stats.learningCount,
+                    newCount = stats.newCount,
+                    height = 4.dp,
+                    modifier = Modifier.padding(end = 14.dp)
+                )
+            }
         }
     }
 }
@@ -480,18 +519,18 @@ private fun EmptyLabelsView(
             modifier = Modifier
                 .fillMaxWidth(0.72f)
                 .aspectRatio(4f / 3f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
         )
         Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = stringResource(R.string.empty_labels_title),
+            text = "Create your first label",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.empty_labels_body),
+            text = "Pick a color and study icon for each subject, then organize cards inside nested folders.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -499,7 +538,7 @@ private fun EmptyLabelsView(
         Spacer(modifier = Modifier.height(22.dp))
         Button(
             onClick = onCreateFirstLabel,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -508,12 +547,12 @@ private fun EmptyLabelsView(
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.create_first_label))
+            Text("Create label")
         }
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedButton(
             onClick = onImportClick,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)

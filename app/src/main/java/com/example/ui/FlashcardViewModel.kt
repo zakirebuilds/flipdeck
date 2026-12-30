@@ -16,8 +16,13 @@ import com.example.data.DuplicateImportMode
 import com.example.data.Flashcard
 import com.example.data.FlashcardRepository
 import com.example.data.FlashcardWithLabel
+import com.example.data.BackupFolder
+import com.example.data.BackupLabel
+import com.example.data.BackupCard
+import com.example.data.Folder
 import com.example.data.ImportSummary
 import com.example.data.Label
+import com.example.data.LabelStyleDefaults
 import com.example.data.LabelWithStats
 import com.example.data.OverallProgressStats
 import com.example.data.ReviewRating
@@ -41,6 +46,7 @@ import kotlinx.coroutines.launch
  */
 sealed interface StudySource {
     data class LabelCards(val labelId: Long, val labelName: String) : StudySource
+    data class FolderCards(val labelId: Long, val folderId: Long, val folderName: String) : StudySource
     data object DifficultCards : StudySource
     data object FavoriteCards : StudySource
     data object DueTodayCards : StudySource
@@ -105,9 +111,20 @@ data class ImportPreviewState(
     val existingFrontsByLabelId: Map<Long, Set<String>>,
     val labelIdByLowerName: Map<String, Long>
 ) {
-    val totalCards: Int get() = payload.labels.sumOf { it.cards.size }
+    val totalCards: Int get() = payload.labels.sumOf { it.totalCardCount }
+    val totalFolders: Int get() = payload.labels.sumOf { it.totalFolderCount }
     val cardsWithHints: Int
-        get() = payload.labels.sumOf { lbl -> lbl.cards.count { !it.hint.isNullOrBlank() } }
+        get() = payload.labels.sumOf { lbl -> allCardsOf(lbl).count { !it.hint.isNullOrBlank() } }
+    val multiAnswerCardsCount: Int
+        get() = payload.labels.sumOf { lbl -> allCardsOf(lbl).count { it.answers.size > 1 } }
+
+    fun allCardsOf(label: BackupLabel): List<BackupCard> {
+        return label.cards + label.folders.flatMap { allCardsOfFolder(it) }
+    }
+
+    private fun allCardsOfFolder(folder: BackupFolder): List<BackupCard> {
+        return folder.cards + folder.folders.flatMap { allCardsOfFolder(it) }
+    }
 
     fun countDuplicates(targetMode: ImportTargetMode): Int {
         val seenByTarget = mutableMapOf<String, MutableSet<String>>()
@@ -136,7 +153,7 @@ data class ImportPreviewState(
                     }
                 }
             }
-            for (card in incomingLabel.cards) {
+            for (card in allCardsOf(incomingLabel)) {
                 val frontKey = card.front.trim().lowercase()
                 if (!knownSet.add(frontKey)) {
                     duplicates++
@@ -324,9 +341,8 @@ class FlashcardViewModel(
                     if (!seededExisting && _studyState.value.source == null) {
                         // Silently persist pre-existing achievements unlocked on first cold-start sync
                         repository.markAchievementsCelebrated(newlyUnlocked.map { it.definition.id })
-                    } else if (!_studyState.value.isFinished && _studyState.value.source == null) {
-                        _celebration.value = CelebrationEvent.Achievements(newlyUnlocked)
                     } else {
+                        _celebration.value = CelebrationEvent.Achievements(newlyUnlocked)
                         _studyState.update { state ->
                             val existing = state.newlyUnlockedBadges.map { it.definition.id }.toSet()
                             state.copy(
@@ -344,6 +360,8 @@ class FlashcardViewModel(
     fun labelById(labelId: Long): Flow<Label?> = repository.getLabelById(labelId)
 
     fun cardsForLabel(labelId: Long): Flow<List<Flashcard>> = repository.getCardsForLabel(labelId)
+
+    fun foldersForLabel(labelId: Long): Flow<List<Folder>> = repository.getFoldersForLabel(labelId)
 
     fun deckAnalyticsFor(labelId: Long): Flow<DeckAnalytics?> = combine(
         repository.getLabelById(labelId),
@@ -382,17 +400,37 @@ class FlashcardViewModel(
     }
 
     // Onboarding
-    fun completeOnboarding() {
+    fun completeOnboarding(profileName: String = "") {
         viewModelScope.launch {
+            if (profileName.isNotBlank()) {
+                settingsRepository.setProfileName(profileName)
+            }
             settingsRepository.setOnboardingCompleted(true)
         }
     }
 
     // Label / Deck CRUD
-    fun createLabel(name: String) {
+    fun createLabel(
+        name: String,
+        colorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+        iconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
+    ) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            repository.createLabel(name)
+            repository.createLabel(name, colorKey, iconKey)
+            onDataChanged()
+        }
+    }
+
+    fun updateLabel(
+        label: Label,
+        name: String,
+        colorKey: String = label.colorKey,
+        iconKey: String = label.iconKey
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.updateLabel(label, name, colorKey, iconKey)
             onDataChanged()
         }
     }
@@ -412,19 +450,60 @@ class FlashcardViewModel(
         }
     }
 
-    // Card CRUD
-    fun addCard(labelId: Long, front: String, back: String, hint: String? = null) {
-        if (front.isBlank() || back.isBlank()) return
+    // Folder CRUD (unlimited nesting inside a label)
+    fun createFolder(labelId: Long, parentFolderId: Long?, name: String) {
+        if (name.isBlank()) return
         viewModelScope.launch {
-            repository.addCard(labelId, front, back, hint)
+            repository.createFolder(labelId, parentFolderId, name)
             onDataChanged()
         }
     }
 
-    fun updateCard(card: Flashcard, front: String, back: String, hint: String? = card.hint) {
-        if (front.isBlank() || back.isBlank()) return
+    fun renameFolder(folder: Folder, newName: String) {
+        if (newName.isBlank()) return
         viewModelScope.launch {
-            repository.updateCard(card, front, back, hint)
+            repository.renameFolder(folder, newName)
+            onDataChanged()
+        }
+    }
+
+    fun deleteFolder(folder: Folder) {
+        viewModelScope.launch {
+            repository.deleteFolder(folder)
+            onDataChanged()
+        }
+    }
+
+    // Card CRUD
+    fun addCard(
+        labelId: Long,
+        front: String,
+        back: String,
+        hint: String? = null,
+        answers: List<String> = emptyList(),
+        folderId: Long? = null
+    ) {
+        val normalizedAnswers = Flashcard.normalizeAnswers(answers)
+        val effectiveBack = if (normalizedAnswers.isNotEmpty()) normalizedAnswers.joinToString("\n") else back
+        if (front.isBlank() || effectiveBack.isBlank()) return
+        viewModelScope.launch {
+            repository.addCard(labelId, front, back, hint, normalizedAnswers, folderId)
+            onDataChanged()
+        }
+    }
+
+    fun updateCard(
+        card: Flashcard,
+        front: String,
+        back: String,
+        hint: String? = card.hint,
+        answers: List<String>? = null
+    ) {
+        val normalizedAnswers = answers?.let { Flashcard.normalizeAnswers(it) }
+        val effectiveBack = if (normalizedAnswers != null) normalizedAnswers.joinToString("\n") else back
+        if (front.isBlank() || effectiveBack.isBlank()) return
+        viewModelScope.launch {
+            repository.updateCard(card, front, back, hint, normalizedAnswers)
             onDataChanged()
         }
     }
@@ -486,57 +565,28 @@ class FlashcardViewModel(
         viewModelScope.launch { settingsRepository.setOnboardingCompleted(false) }
     }
 
-    // Feature Management & Home Customization
-    fun setHintsEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setHintsEnabled(enabled) }
+    // Profile & Advanced Settings
+    fun setProfileName(name: String) {
+        viewModelScope.launch { settingsRepository.setProfileName(name) }
     }
 
-    fun setSpacedRepetitionEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setSpacedRepetitionEnabled(enabled) }
+    fun setAdvancedSettingsUnlocked(unlocked: Boolean) {
+        viewModelScope.launch { settingsRepository.setAdvancedSettingsUnlocked(unlocked) }
     }
 
-    fun setStreaksEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setStreaksEnabled(enabled) }
+    fun setAdvancedAnalyticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAdvancedAnalyticsEnabled(enabled) }
     }
 
-    fun setAchievementsEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAchievementsEnabled(enabled) }
+    fun setReverseFlashcardsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setReverseFlashcardsEnabled(enabled)
+            onDataChanged()
+        }
     }
 
-    fun setInsightsEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setInsightsEnabled(enabled) }
-    }
-
-    fun setShowStudyTab(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowStudyTab(visible) }
-    }
-
-    fun setShowAnalyticsTab(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowAnalyticsTab(visible) }
-    }
-
-    fun setHomeShowStreak(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowStreak(visible) }
-    }
-
-    fun setHomeShowContinueCard(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowContinueCard(visible) }
-    }
-
-    fun setHomeShowTodayActivity(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowTodayActivity(visible) }
-    }
-
-    fun setHomeShowRecentDecks(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowRecentDecks(visible) }
-    }
-
-    fun setHomeShowSmartShortcuts(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowSmartShortcuts(visible) }
-    }
-
-    fun setHomeShowAttentionDecks(visible: Boolean) {
-        viewModelScope.launch { settingsRepository.setHomeShowAttentionDecks(visible) }
+    fun dismissFirstCardGuide() {
+        viewModelScope.launch { settingsRepository.setFirstCardGuideDismissed(true) }
     }
 
     // Progress resets
@@ -587,6 +637,19 @@ class FlashcardViewModel(
                     orderedDue + orderedUpcoming
                 }
 
+                is StudySource.FolderCards -> {
+                    val cards = repository.getCardsForFolderRecursiveOnce(source.labelId, source.folderId)
+                    val due = cards.filter { it.isDue(now) }
+                    val upcoming = cards.filterNot { it.isDue(now) }
+                    val orderedDue = if (currentSettings.shuffleEnabled) due.shuffled() else due
+                    val orderedUpcoming = if (currentSettings.shuffleEnabled) {
+                        upcoming.shuffled()
+                    } else {
+                        upcoming.sortedBy { it.nextReviewAt }
+                    }
+                    orderedDue + orderedUpcoming
+                }
+
                 is StudySource.DifficultCards -> repository.getDifficultCardsOnce()
 
                 is StudySource.FavoriteCards -> {
@@ -613,6 +676,7 @@ class FlashcardViewModel(
 
             val title = customTitle ?: when (source) {
                 is StudySource.LabelCards -> source.labelName
+                is StudySource.FolderCards -> source.folderName
                 is StudySource.DifficultCards -> "Difficult cards"
                 is StudySource.FavoriteCards -> "Favorites"
                 is StudySource.DueTodayCards -> "Due today"
@@ -621,12 +685,17 @@ class FlashcardViewModel(
 
             val sourceType = when (source) {
                 is StudySource.LabelCards -> "label"
+                is StudySource.FolderCards -> "folder"
                 is StudySource.DifficultCards -> "difficult"
                 is StudySource.FavoriteCards -> "favorites"
                 is StudySource.DueTodayCards -> "due_today"
                 is StudySource.AllCards -> "all"
             }
-            val labelId = (source as? StudySource.LabelCards)?.labelId
+            val labelId = when (source) {
+                is StudySource.LabelCards -> source.labelId
+                is StudySource.FolderCards -> source.labelId
+                else -> null
+            }
 
             if (labelId != null) {
                 settingsRepository.setLastStudiedLabelId(labelId)
@@ -727,17 +796,23 @@ class FlashcardViewModel(
             snapshot.sessionId?.let { sId ->
                 val sourceType = when (snapshot.source) {
                     is StudySource.LabelCards -> "label"
+                    is StudySource.FolderCards -> "folder"
                     is StudySource.DifficultCards -> "difficult"
                     is StudySource.FavoriteCards -> "favorites"
                     is StudySource.DueTodayCards -> "due_today"
                     is StudySource.AllCards -> "all"
                     null -> "label"
                 }
+                val sessionLabelId = when (val src = snapshot.source) {
+                    is StudySource.LabelCards -> src.labelId
+                    is StudySource.FolderCards -> src.labelId
+                    else -> null
+                }
                 repository.updateSessionRecord(
                     StudySession(
                         id = sId,
                         sourceType = sourceType,
-                        labelId = (snapshot.source as? StudySource.LabelCards)?.labelId,
+                        labelId = sessionLabelId,
                         title = snapshot.title,
                         startedAt = snapshot.sessionStartedAt,
                         endedAt = now,
@@ -767,6 +842,7 @@ class FlashcardViewModel(
                 val milestone = StreakCalculator.highestMilestoneReached(updatedStreak.currentStreak)
                 if (milestone != null && milestone > settings.value.lastCelebratedMilestone) {
                     _studyState.update { it.copy(reachedMilestone = milestone) }
+                    _celebration.value = CelebrationEvent.Milestone(milestone)
                     settingsRepository.setLastCelebratedMilestone(milestone)
                 }
             }
@@ -784,17 +860,23 @@ class FlashcardViewModel(
             viewModelScope.launch {
                 val sourceType = when (snapshot.source) {
                     is StudySource.LabelCards -> "label"
+                    is StudySource.FolderCards -> "folder"
                     is StudySource.DifficultCards -> "difficult"
                     is StudySource.FavoriteCards -> "favorites"
                     is StudySource.DueTodayCards -> "due_today"
                     is StudySource.AllCards -> "all"
                     null -> "label"
                 }
+                val sessionLabelId = when (val src = snapshot.source) {
+                    is StudySource.LabelCards -> src.labelId
+                    is StudySource.FolderCards -> src.labelId
+                    else -> null
+                }
                 repository.updateSessionRecord(
                     StudySession(
                         id = sId,
                         sourceType = sourceType,
-                        labelId = (snapshot.source as? StudySource.LabelCards)?.labelId,
+                        labelId = sessionLabelId,
                         title = snapshot.title,
                         startedAt = snapshot.sessionStartedAt,
                         endedAt = now,

@@ -84,7 +84,21 @@ data class DeckPerformance(
     val studyTimeMs: Long,
     val avgTimePerCardMs: Long,
     val completionPercent: Int,
-    val lastReviewedAt: Long?
+    val lastReviewedAt: Long?,
+    val colorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+    val iconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
+)
+
+data class LabelStudyShare(
+    val labelId: Long,
+    val labelName: String,
+    val colorKey: String,
+    val iconKey: String,
+    val reviews: Int,
+    val studyTimeMs: Long,
+    val cardCount: Int,
+    val shareFraction: Float,
+    val sharePercent: Int
 )
 
 data class DeckAnalytics(
@@ -102,7 +116,9 @@ data class DeckAnalytics(
     val avgTimePerCardMs: Long,
     val ratings: RatingBreakdown,
     val difficultCards: List<Flashcard>,
-    val atRiskCount: Int
+    val atRiskCount: Int,
+    val colorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+    val iconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
 )
 
 data class ForecastDay(
@@ -163,6 +179,7 @@ data class AnalyticsSnapshot(
 
     // Breakdowns
     val deckPerformances: List<DeckPerformance> = emptyList(),
+    val labelStudyShares: List<LabelStudyShare> = emptyList(),
     val recentSessions: List<StudySession> = emptyList(),
     val insights: List<StudyInsight> = emptyList()
 )
@@ -450,9 +467,34 @@ object AnalyticsEngine {
                 studyTimeMs = deckTimeMs,
                 avgTimePerCardMs = avgTime,
                 completionPercent = completion,
-                lastReviewedAt = stat.lastReviewedAt
+                lastReviewedAt = stat.lastReviewedAt,
+                colorKey = LabelStyleDefaults.normalizeColorKey(stat.label.colorKey),
+                iconKey = LabelStyleDefaults.normalizeIconKey(stat.label.iconKey)
             )
         }.sortedByDescending { it.dueCards * 10 + it.learningCards }
+
+        val totalLabelReviews = deckPerformances.sumOf { it.totalReviews }
+        val labelStudyShares = if (totalLabelReviews > 0) {
+            deckPerformances
+                .filter { it.totalReviews > 0 }
+                .sortedByDescending { it.totalReviews }
+                .map { perf ->
+                    val fraction = perf.totalReviews.toFloat() / totalLabelReviews.toFloat()
+                    LabelStudyShare(
+                        labelId = perf.labelId,
+                        labelName = perf.labelName,
+                        colorKey = perf.colorKey,
+                        iconKey = perf.iconKey,
+                        reviews = perf.totalReviews,
+                        studyTimeMs = perf.studyTimeMs,
+                        cardCount = perf.totalCards,
+                        shareFraction = fraction,
+                        sharePercent = (fraction * 100f).roundToInt()
+                    )
+                }
+        } else {
+            emptyList()
+        }
 
         // Intelligent real-data insights
         val insights = generateInsights(
@@ -510,6 +552,7 @@ object AnalyticsEngine {
             neglectedCards = neglectedCards,
             atRiskCards = atRiskCards,
             deckPerformances = deckPerformances,
+            labelStudyShares = labelStudyShares,
             recentSessions = sessions.take(12),
             insights = insights
         )
@@ -553,7 +596,9 @@ object AnalyticsEngine {
             avgTimePerCardMs = avgTimeMs,
             ratings = ratings,
             difficultCards = difficult,
-            atRiskCount = atRisk
+            atRiskCount = atRisk,
+            colorKey = LabelStyleDefaults.normalizeColorKey(label.colorKey),
+            iconKey = LabelStyleDefaults.normalizeIconKey(label.iconKey)
         )
     }
 

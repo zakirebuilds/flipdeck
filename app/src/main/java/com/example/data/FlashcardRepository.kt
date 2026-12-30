@@ -53,8 +53,43 @@ class FlashcardRepository(
 
     suspend fun getDailyReviewCountsOnce(): List<DailyReviewCount> = dao.getDailyReviewCountsOnce()
 
-    suspend fun createLabel(name: String): Long {
-        return dao.insertLabel(Label(name = name.trim()))
+    fun getFoldersForLabel(labelId: Long): Flow<List<Folder>> = dao.getFoldersForLabel(labelId)
+
+    suspend fun getFoldersForLabelOnce(labelId: Long): List<Folder> = dao.getFoldersForLabelOnce(labelId)
+
+    suspend fun getCardsForFolderRecursiveOnce(labelId: Long, folderId: Long): List<Flashcard> {
+        val allFolders = dao.getFoldersForLabelOnce(labelId)
+        val folderIds = collectDescendantFolderIds(folderId, allFolders)
+        return dao.getCardsByFolderIdsOnce(folderIds)
+    }
+
+    suspend fun createLabel(
+        name: String,
+        colorKey: String = LabelStyleDefaults.DEFAULT_COLOR_KEY,
+        iconKey: String = LabelStyleDefaults.DEFAULT_ICON_KEY
+    ): Long {
+        return dao.insertLabel(
+            Label(
+                name = name.trim(),
+                colorKey = LabelStyleDefaults.normalizeColorKey(colorKey),
+                iconKey = LabelStyleDefaults.normalizeIconKey(iconKey)
+            )
+        )
+    }
+
+    suspend fun updateLabel(
+        label: Label,
+        name: String,
+        colorKey: String = label.colorKey,
+        iconKey: String = label.iconKey
+    ) {
+        dao.updateLabel(
+            label.copy(
+                name = name.trim(),
+                colorKey = LabelStyleDefaults.normalizeColorKey(colorKey),
+                iconKey = LabelStyleDefaults.normalizeIconKey(iconKey)
+            )
+        )
     }
 
     suspend fun renameLabel(label: Label, newName: String) {
@@ -65,19 +100,78 @@ class FlashcardRepository(
         dao.deleteLabel(label)
     }
 
+    suspend fun createFolder(
+        labelId: Long,
+        parentFolderId: Long?,
+        name: String
+    ): Long {
+        return dao.insertFolder(
+            Folder(
+                labelId = labelId,
+                parentFolderId = parentFolderId,
+                name = name.trim()
+            )
+        )
+    }
+
+    suspend fun renameFolder(folder: Folder, newName: String) {
+        dao.updateFolder(folder.copy(name = newName.trim()))
+    }
+
+    suspend fun deleteFolder(folder: Folder) {
+        database.withTransaction {
+            val allFolders = dao.getFoldersForLabelOnce(folder.labelId)
+            val idsToDelete = collectDescendantFolderIds(folder.id, allFolders)
+            val cardIds = dao.getCardIdsByFolderIds(idsToDelete)
+            if (cardIds.isNotEmpty()) {
+                dao.deleteReviewLogsByCardIds(cardIds)
+            }
+            dao.deleteCardsByFolderIds(idsToDelete)
+            dao.deleteFolder(folder)
+        }
+    }
+
+    private fun collectDescendantFolderIds(rootFolderId: Long, allFolders: List<Folder>): List<Long> {
+        val childrenMap = allFolders.groupBy { it.parentFolderId }
+        val result = mutableListOf<Long>()
+        val queue = ArrayDeque<Long>()
+        val visited = mutableSetOf<Long>()
+        queue.add(rootFolderId)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!visited.add(current)) continue
+            result.add(current)
+            for (child in childrenMap[current].orEmpty()) {
+                queue.add(child.id)
+            }
+        }
+        return result
+    }
+
     suspend fun addCard(
         labelId: Long,
         front: String,
         back: String,
-        hint: String? = null
+        hint: String? = null,
+        answers: List<String> = emptyList(),
+        folderId: Long? = null
     ): Long {
         val cleanHint = hint?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedAnswers = Flashcard.normalizeAnswers(answers)
+        val answersJson = Flashcard.encodeAnswersJson(normalizedAnswers)
+        val storedBack = if (normalizedAnswers.size > 1) {
+            normalizedAnswers.joinToString("\n")
+        } else {
+            normalizedAnswers.firstOrNull() ?: back.trim()
+        }
         return dao.insertCard(
             Flashcard(
                 labelId = labelId,
                 front = front.trim(),
-                back = back.trim(),
-                hint = cleanHint
+                back = storedBack,
+                hint = cleanHint,
+                answersJson = answersJson,
+                folderId = folderId
             )
         )
     }
@@ -86,14 +180,30 @@ class FlashcardRepository(
         card: Flashcard,
         front: String,
         back: String,
-        hint: String? = card.hint
+        hint: String? = card.hint,
+        answers: List<String>? = null
     ) {
         val cleanHint = hint?.trim()?.takeIf { it.isNotEmpty() }
+        val updatedBack: String
+        val updatedAnswersJson: String?
+        if (answers != null) {
+            val normalizedAnswers = Flashcard.normalizeAnswers(answers)
+            updatedAnswersJson = Flashcard.encodeAnswersJson(normalizedAnswers)
+            updatedBack = if (normalizedAnswers.size > 1) {
+                normalizedAnswers.joinToString("\n")
+            } else {
+                normalizedAnswers.firstOrNull() ?: back.trim()
+            }
+        } else {
+            updatedBack = back.trim()
+            updatedAnswersJson = card.answersJson
+        }
         dao.updateCard(
             card.copy(
                 front = front.trim(),
-                back = back.trim(),
-                hint = cleanHint
+                back = updatedBack,
+                hint = cleanHint,
+                answersJson = updatedAnswersJson
             )
         )
     }
@@ -220,6 +330,7 @@ class FlashcardRepository(
     suspend fun deleteAllData() {
         database.withTransaction {
             dao.deleteAllCards()
+            dao.deleteAllFolders()
             dao.deleteAllLabels()
             dao.deleteAllReviewLogs()
             dao.deleteAllStudySessions()
@@ -230,10 +341,11 @@ class FlashcardRepository(
     suspend fun exportBackupJson(): String {
         val labels = dao.getAllLabelsOnce()
         val allCards = dao.getAllCardsOnce().groupBy { it.labelId }
+        val allFolders = dao.getAllFoldersOnce()
         val payload = labels.map { label ->
             label to (allCards[label.id].orEmpty())
         }
-        return BackupJsonCodec.encode(payload)
+        return BackupJsonCodec.encode(payload, allFolders)
     }
 
     suspend fun importBackup(
@@ -244,18 +356,24 @@ class FlashcardRepository(
     ): ImportSummary {
         return database.withTransaction {
             var labelsCreated = 0
+            var foldersCreated = 0
             var cardsImported = 0
             var duplicatesSkipped = 0
             var hintsImported = 0
+            var multiAnswerCardsImported = 0
 
             val labelCache = mutableMapOf<String, Long>()
-            val existingFrontsCache = mutableMapOf<Long, MutableSet<String>>()
+            val existingFrontsCache = mutableMapOf<Long, MutableSet<Pair<Long?, String>>>()
 
             for (existing in dao.getAllLabelsOnce()) {
                 labelCache[existing.name.trim().lowercase()] = existing.id
             }
 
-            suspend fun resolveOrCreateLabel(name: String): Long {
+            suspend fun resolveOrCreateLabel(
+                name: String,
+                colorKey: String? = null,
+                iconKey: String? = null
+            ): Long {
                 val normalized = name.trim()
                 val key = normalized.lowercase()
                 return labelCache[key] ?: run {
@@ -264,7 +382,13 @@ class FlashcardRepository(
                         labelCache[key] = existing.id
                         existing.id
                     } else {
-                        val newId = dao.insertLabel(Label(name = normalized))
+                        val newId = dao.insertLabel(
+                            Label(
+                                name = normalized,
+                                colorKey = LabelStyleDefaults.normalizeColorKey(colorKey),
+                                iconKey = LabelStyleDefaults.normalizeIconKey(iconKey)
+                            )
+                        )
                         labelCache[key] = newId
                         labelsCreated++
                         newId
@@ -272,30 +396,41 @@ class FlashcardRepository(
                 }
             }
 
-            val overrideLabelId: Long? = when {
-                targetExistingLabelId != null && targetExistingLabelId > 0L -> targetExistingLabelId
-                !targetNewDeckName.isNullOrBlank() -> resolveOrCreateLabel(targetNewDeckName)
-                else -> null
+            suspend fun resolveOrCreateFolder(
+                labelId: Long,
+                parentFolderId: Long?,
+                name: String
+            ): Long {
+                val normalized = name.trim()
+                val existing = dao.findFolderByName(labelId, parentFolderId, normalized)
+                if (existing != null) return existing.id
+                val created = dao.insertFolder(
+                    Folder(
+                        labelId = labelId,
+                        parentFolderId = parentFolderId,
+                        name = normalized
+                    )
+                )
+                foldersCreated++
+                return created
             }
 
-            for (incomingLabel in payload.labels) {
-                val labelId = overrideLabelId ?: resolveOrCreateLabel(incomingLabel.name)
-
-                val knownFronts = existingFrontsCache.getOrPut(labelId) {
-                    dao.getCardsForLabelOnce(labelId)
-                        .map { it.front.trim().lowercase() }
-                        .toMutableSet()
-                }
-
-                for (incomingCard in incomingLabel.cards) {
+            suspend fun importCards(
+                labelId: Long,
+                folderId: Long?,
+                cards: List<BackupCard>,
+                knownFronts: MutableSet<Pair<Long?, String>>
+            ) {
+                for (incomingCard in cards) {
                     val trimmedFront = incomingCard.front.trim()
-                    val frontKey = trimmedFront.lowercase()
+                    val frontKey = folderId to trimmedFront.lowercase()
                     if (duplicateMode == DuplicateImportMode.SKIP && frontKey in knownFronts) {
                         duplicatesSkipped++
                         continue
                     }
 
                     val cleanHint = incomingCard.hint?.trim()?.takeIf { it.isNotEmpty() }
+                    val answersJson = Flashcard.encodeAnswersJson(incomingCard.answers)
                     dao.insertCard(
                         Flashcard(
                             labelId = labelId,
@@ -310,12 +445,60 @@ class FlashcardRepository(
                             nextReviewAt = incomingCard.nextReviewAt,
                             lapseCount = incomingCard.lapseCount,
                             isFavorite = incomingCard.isFavorite,
-                            hint = cleanHint
+                            hint = cleanHint,
+                            answersJson = answersJson,
+                            folderId = folderId
                         )
                     )
                     knownFronts.add(frontKey)
                     cardsImported++
                     if (cleanHint != null) hintsImported++
+                    if (answersJson != null) multiAnswerCardsImported++
+                }
+            }
+
+            suspend fun importFoldersRecursive(
+                labelId: Long,
+                parentFolderId: Long?,
+                folders: List<BackupFolder>,
+                knownFronts: MutableSet<Pair<Long?, String>>
+            ) {
+                for (incomingFolder in folders) {
+                    val folderId = resolveOrCreateFolder(labelId, parentFolderId, incomingFolder.name)
+                    importCards(labelId, folderId, incomingFolder.cards, knownFronts)
+                    if (incomingFolder.folders.isNotEmpty()) {
+                        importFoldersRecursive(labelId, folderId, incomingFolder.folders, knownFronts)
+                    }
+                }
+            }
+
+            val overrideLabelId: Long? = when {
+                targetExistingLabelId != null && targetExistingLabelId > 0L -> targetExistingLabelId
+                !targetNewDeckName.isNullOrBlank() -> resolveOrCreateLabel(targetNewDeckName)
+                else -> null
+            }
+
+            for (incomingLabel in payload.labels) {
+                val labelId = overrideLabelId ?: resolveOrCreateLabel(
+                    name = incomingLabel.name,
+                    colorKey = incomingLabel.color,
+                    iconKey = incomingLabel.icon
+                )
+
+                val knownFronts = existingFrontsCache.getOrPut(labelId) {
+                    dao.getCardsForLabelOnce(labelId)
+                        .map { it.folderId to it.front.trim().lowercase() }
+                        .toMutableSet()
+                }
+
+                importCards(labelId, folderId = null, cards = incomingLabel.cards, knownFronts = knownFronts)
+                if (incomingLabel.folders.isNotEmpty()) {
+                    importFoldersRecursive(
+                        labelId = labelId,
+                        parentFolderId = null,
+                        folders = incomingLabel.folders,
+                        knownFronts = knownFronts
+                    )
                 }
             }
 
@@ -323,7 +506,9 @@ class FlashcardRepository(
                 labelsCreated = labelsCreated,
                 cardsImported = cardsImported,
                 duplicatesSkipped = duplicatesSkipped,
-                hintsImported = hintsImported
+                hintsImported = hintsImported,
+                multiAnswerCardsImported = multiAnswerCardsImported,
+                foldersCreated = foldersCreated
             )
         }
     }

@@ -13,16 +13,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - Version 3: adds SM-2 spaced repetition columns, `lapseCount`, `isFavorite`,
  *   and `review_logs` table for streaks and the 30-day chart.
  * - Version 5: adds optional nullable `hint` column to `flashcards`.
+ * - Version 6: adds optional nullable `answersJson` column to `flashcards` for multi-answer cards.
+ * - Version 7: adds `colorKey` & `iconKey` to `labels`, adds hierarchical `folders` table,
+ *   and adds nullable indexed `folderId` column to `flashcards`.
  */
 @Database(
     entities = [
         Label::class,
+        Folder::class,
         Flashcard::class,
         ReviewLog::class,
         StudySession::class,
         AchievementUnlock::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -172,6 +176,40 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `flashcards` ADD COLUMN `answersJson` TEXT")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `labels` ADD COLUMN `colorKey` TEXT NOT NULL DEFAULT '${LabelStyleDefaults.DEFAULT_COLOR_KEY}'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `labels` ADD COLUMN `iconKey` TEXT NOT NULL DEFAULT '${LabelStyleDefaults.DEFAULT_ICON_KEY}'"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `folders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `labelId` INTEGER NOT NULL,
+                        `parentFolderId` INTEGER,
+                        `name` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`labelId`) REFERENCES `labels`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`parentFolderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_folders_labelId` ON `folders` (`labelId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_folders_parentFolderId` ON `folders` (`parentFolderId`)")
+                db.execSQL("ALTER TABLE `flashcards` ADD COLUMN `folderId` INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_flashcards_folderId` ON `flashcards` (`folderId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -179,7 +217,14 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "flipdeck.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .build()
                     .also { instance = it }
             }

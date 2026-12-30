@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -26,9 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.PlusJakartaSansFontFamily
+import com.example.ui.theme.DmSansFontFamily
+import com.example.ui.theme.NewsreaderFontFamily
+import com.example.ui.theme.SplashAccentRule
 import com.example.ui.theme.SplashBackgroundDeep
+import com.example.ui.theme.SplashBackgroundGlow
 import com.example.ui.theme.SplashTextMuted
 import com.example.ui.theme.SplashTextPrimary
 import kotlinx.coroutines.delay
@@ -65,7 +68,11 @@ fun FlipdeckSplashScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SplashBackgroundDeep)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(SplashBackgroundGlow, SplashBackgroundDeep)
+                )
+            )
             .testTag("splash_screen"),
         contentAlignment = Alignment.Center
     ) {
@@ -79,27 +86,27 @@ fun FlipdeckSplashScreen(
         ) {
             Text(
                 text = stringResource(R.string.app_name),
-                fontFamily = FrauncesFontFamily,
+                fontFamily = NewsreaderFontFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 38.sp,
-                letterSpacing = (-0.6).sp,
+                fontSize = 42.sp,
+                letterSpacing = (-1.0).sp,
                 color = SplashTextPrimary
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Box(
                 modifier = Modifier
-                    .width(28.dp)
-                    .height(1.5.dp)
+                    .width(36.dp)
+                    .height(2.dp)
                     .clip(CircleShape)
-                    .background(SplashTextMuted.copy(alpha = 0.45f))
+                    .background(SplashAccentRule)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.splash_author),
-                fontFamily = PlusJakartaSansFontFamily,
+                text = stringResource(R.string.splash_author).uppercase(),
+                fontFamily = DmSansFontFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                letterSpacing = 0.8.sp,
+                fontSize = 11.sp,
+                letterSpacing = 2.0.sp,
                 color = SplashTextMuted.copy(alpha = 0.85f)
             )
         }
