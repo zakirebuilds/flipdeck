@@ -533,6 +533,28 @@ class FlashcardViewModel(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
+<<<<<<< Updated upstream
+=======
+    fun setAmoledBlackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAmoledBlackEnabled(enabled)
+            if (enabled && settingsRepository.getSettingsOnce().themeMode == ThemeMode.LIGHT) {
+                settingsRepository.setThemeMode(ThemeMode.DARK)
+            }
+        }
+    }
+
+    fun setCuratedThemeKey(key: String) {
+        viewModelScope.launch { settingsRepository.setCuratedThemeKey(key) }
+    }
+
+    fun selectCuratedTheme(theme: com.example.ui.theme.CuratedTheme) {
+        viewModelScope.launch {
+            settingsRepository.setCuratedThemeKey(theme.key)
+        }
+    }
+
+>>>>>>> Stashed changes
     fun setShuffleEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShuffleEnabled(enabled) }
     }

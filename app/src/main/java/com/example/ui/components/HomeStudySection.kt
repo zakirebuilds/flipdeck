@@ -73,7 +73,8 @@ fun HomeStudySection(
     onStudyAll: () -> Unit,
     onStudyLabel: (Label) -> Unit,
     onOpenDecks: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPrimaryEmptyCta: Boolean = true
 ) {
     val studyColors = LocalStudyColors.current
     val safeGoal = dailyGoal.coerceAtLeast(1)
@@ -81,9 +82,13 @@ fun HomeStudySection(
 
     if (overall.totalCards == 0) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = studyColors.heroContainer,
-            shadowElevation = if (studyColors.isDark) 0.dp else 4.dp,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            shadowElevation = if (studyColors.isDark) 0.dp else 1.dp,
+            border = BorderStroke(
+                width = if (studyColors.isDark) 0.8.dp else 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+            ),
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("home_study_section")
@@ -91,51 +96,69 @@ fun HomeStudySection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                studyColors.heroContainer,
-                                studyColors.heroContainer.copy(alpha = 0.88f)
-                            )
-                        )
-                    )
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(studyColors.knewContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = null,
+                        tint = studyColors.knew,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "READY WHEN YOU ARE",
+                        text = "Ready when you are",
                         style = MaterialTheme.typography.labelSmall,
-                        color = studyColors.heroAccent
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Study desk",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = studyColors.onHero
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Create a label and flashcards to start reviewing here.",
+                        text = "Study desk",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Cards you add will appear here for daily review.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = studyColors.heroMuted
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Button(
-                    onClick = onOpenDecks,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = studyColors.heroButton,
-                        contentColor = studyColors.onHeroButton
-                    ),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("home_study_open_decks_button")
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Decks")
+                if (showPrimaryEmptyCta) {
+                    Button(
+                        onClick = onOpenDecks,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = studyColors.heroButton,
+                            contentColor = studyColors.onHeroButton
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("home_study_open_decks_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Decks")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onOpenDecks,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("home_study_open_decks_button")
+                    ) {
+                        Text("Open")
+                    }
                 }
             }
         }
@@ -150,27 +173,18 @@ fun HomeStudySection(
     ) {
         // Primary folio-cover focal stage: big due count + daily goal ring + Study action
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(14.dp),
             color = studyColors.heroContainer,
-            shadowElevation = if (studyColors.isDark) 0.dp else 5.dp,
-            border = if (studyColors.isDark) {
-                BorderStroke(1.dp, studyColors.heroTrack.copy(alpha = 0.85f))
-            } else {
-                null
-            },
+            shadowElevation = if (studyColors.isDark) 0.dp else 1.dp,
+            border = BorderStroke(
+                width = 0.6.dp,
+                color = studyColors.heroTrack.copy(alpha = 0.85f)
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                studyColors.heroContainerTop,
-                                studyColors.heroContainer
-                            )
-                        )
-                    )
                     .padding(20.dp)
             ) {
                 Row(
@@ -180,9 +194,9 @@ fun HomeStudySection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (overall.dueTodayCount > 0) "DUE FOR REVIEW" else "ALL CAUGHT UP",
+                            text = if (overall.dueTodayCount > 0) "Due for review" else "All caught up",
                             style = MaterialTheme.typography.labelSmall,
-                            color = studyColors.heroAccent
+                            color = studyColors.heroMuted
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
@@ -292,7 +306,7 @@ fun HomeStudySection(
                             border = BorderStroke(1.dp, studyColors.heroTrack),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = studyColors.onHero,
-                                containerColor = Color.White.copy(alpha = 0.06f)
+                                containerColor = studyColors.onHero.copy(alpha = 0.06f)
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             modifier = Modifier.height(48.dp)
@@ -373,7 +387,7 @@ fun HomeStudySection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "SESSION",
+                text = "Session",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 4.dp)
@@ -488,55 +502,49 @@ private fun StudyQueueTile(
     val alpha = if (enabled) 1f else 0.45f
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shadowElevation = if (!isDark && enabled) 1.dp else 0.dp,
-        border = if (isDark) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f * alpha))
-        } else {
-            null
-        }
+        shadowElevation = 0.dp,
+        border = BorderStroke(
+            width = 0.6.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = (if (isDark) 0.72f else 0.80f) * alpha)
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 11.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(16.dp)
-                    .height(2.5.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = alpha))
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(accentColor.copy(alpha = if (enabled) 0.16f else 0.08f)),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor.copy(alpha = alpha),
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = count.toString(),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+                    modifier = Modifier.size(15.dp)
                 )
             }
             Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+            )
+            Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

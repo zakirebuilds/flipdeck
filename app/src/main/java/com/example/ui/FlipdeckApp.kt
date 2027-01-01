@@ -579,6 +579,32 @@ fun FlipdeckApp(
                 )
             }
 
+<<<<<<< Updated upstream
+=======
+            is AppScreen.Themes -> {
+                ThemesScreen(
+                    settings = settings,
+                    onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onAmoledToggle = { viewModel.setAmoledBlackEnabled(it) },
+                    onCuratedThemeChange = { theme ->
+                        if (theme != null) viewModel.selectCuratedTheme(theme)
+                        else viewModel.setCuratedThemeKey("")
+                    },
+                    onBack = { currentScreen = screen.returnTo }
+                )
+            }
+
+            is AppScreen.Backup -> {
+                BackupSettingsScreen(
+                    deckCount = labels.size,
+                    cardCount = overallProgress.totalCards,
+                    onImportClick = launchImport,
+                    onExportScopeSelected = launchExportWithScope,
+                    onBack = { currentScreen = screen.returnTo }
+                )
+            }
+
+>>>>>>> Stashed changes
             is AppScreen.JsonGuide -> {
                 JsonGuideScreen(
                     onBack = { currentScreen = screen.returnTo },
@@ -765,11 +791,11 @@ private fun FlipdeckBottomBar(
 ) {
     androidx.compose.foundation.layout.Column {
         androidx.compose.material3.HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            thickness = 0.8.dp
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+            thickness = 0.6.dp
         )
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             tonalElevation = 0.dp
         ) {
             tabs.forEach { tab ->
@@ -787,18 +813,17 @@ private fun FlipdeckBottomBar(
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.25.sp,
-                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal
                             ),
                             maxLines = 1
                         )
                     },
                     colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     ),
                     modifier = Modifier.testTag(tab.testTag)
                 )
@@ -815,7 +840,7 @@ private fun FlipdeckNavigationRail(
 ) {
     androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxHeight()) {
         NavigationRail(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxHeight()
                 .windowInsetsPadding(WindowInsets(0, 0, 0, 0))

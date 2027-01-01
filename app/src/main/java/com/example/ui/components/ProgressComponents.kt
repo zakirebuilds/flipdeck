@@ -58,13 +58,13 @@ import java.util.Date
 fun EditorialCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 14.dp,
     tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = if (LocalStudyColors.current.isDark) 0.dp else 1.5.dp,
+    shadowElevation: Dp = if (LocalStudyColors.current.isDark) 0.dp else 1.dp,
     border: BorderStroke? = if (LocalStudyColors.current.isDark) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+        BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
     } else {
-        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
     },
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -147,11 +147,11 @@ fun SpineDeckCard(
         modifier = clickMod,
         shape = shape,
         color = containerColor,
-        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
         border = if (isDark) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.70f))
         } else {
-            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
         }
     ) {
         Row(

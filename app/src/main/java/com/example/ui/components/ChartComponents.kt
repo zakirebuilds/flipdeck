@@ -85,18 +85,23 @@ fun MiniActivitySparkline(
             val barWidth = ((size.width - gap * (buckets.size - 1)) / buckets.size).coerceAtLeast(4f)
             buckets.forEachIndexed { idx, bucket ->
                 val x = idx * (barWidth + gap)
-                val ratio = (bucket.reviews.toFloat() / maxReviews).coerceIn(0f, 1f)
-                val h = if (bucket.reviews > 0) max(8.dp.toPx(), size.height * ratio) else 4.dp.toPx()
+                // Soft vertical capsule track so zero-activity days feel intentional rather than empty
                 drawRoundRect(
-                    color = when {
-                        bucket.reviews == 0 -> emptyColor
-                        bucket.isCurrent -> todayColor
-                        else -> activeColor.copy(alpha = 0.78f)
-                    },
-                    topLeft = Offset(x, size.height - h),
-                    size = Size(barWidth, h),
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                    color = emptyColor.copy(alpha = if (bucket.isCurrent) 0.75f else 0.42f),
+                    topLeft = Offset(x, 0f),
+                    size = Size(barWidth, size.height),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                 )
+                if (bucket.reviews > 0) {
+                    val ratio = (bucket.reviews.toFloat() / maxReviews).coerceIn(0f, 1f)
+                    val h = max(10.dp.toPx(), size.height * ratio)
+                    drawRoundRect(
+                        color = if (bucket.isCurrent) todayColor else activeColor.copy(alpha = 0.85f),
+                        topLeft = Offset(x, size.height - h),
+                        size = Size(barWidth, h),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -107,7 +112,9 @@ fun MiniActivitySparkline(
             buckets.forEach { bucket ->
                 Text(
                     text = bucket.label.take(1),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (bucket.isCurrent) FontWeight.Bold else FontWeight.Medium
+                    ),
                     color = if (bucket.isCurrent) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

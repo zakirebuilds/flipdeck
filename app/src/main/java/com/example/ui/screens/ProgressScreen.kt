@@ -538,28 +538,24 @@ private fun OverviewHeroCard(
 ) {
     val studyColors = LocalStudyColors.current
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(14.dp),
         color = studyColors.heroContainer,
-        shadowElevation = if (studyColors.isDark) 0.dp else 4.dp,
+        shadowElevation = if (studyColors.isDark) 0.dp else 1.dp,
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, studyColors.heroTrack.copy(alpha = 0.80f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(studyColors.heroContainerTop, studyColors.heroContainer)
-                    )
-                )
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "WEEKLY STUDY GOAL",
+                    text = "Weekly study goal",
                     style = MaterialTheme.typography.labelSmall,
-                    color = studyColors.heroAccent
+                    color = studyColors.heroMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -592,7 +588,7 @@ private fun OverviewHeroCard(
                     }
                     Surface(
                         shape = RoundedCornerShape(7.dp),
-                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.1f)
+                        color = studyColors.onHero.copy(alpha = 0.08f)
                     ) {
                         Text(
                             text = "${streak.totalActiveDays} active days",
@@ -609,7 +605,7 @@ private fun OverviewHeroCard(
                 size = 86.dp,
                 strokeWidth = 8.dp,
                 activeColor = if (analytics.weeklyReviews >= analytics.weeklyGoal) {
-                    androidx.compose.ui.graphics.Color(0xFF83CA9F)
+                    studyColors.heroComplete
                 } else {
                     studyColors.heroAccent
                 },

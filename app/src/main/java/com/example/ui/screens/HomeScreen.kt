@@ -21,9 +21,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,6 +68,7 @@ import com.example.ui.components.SpineDeckCard
 import com.example.ui.components.StreakFireBadge
 import com.example.ui.components.TonalPanel
 import com.example.ui.theme.LabelStyleUi
+import com.example.ui.theme.LocalStudyColors
 import java.util.Calendar
 
 /**
@@ -96,9 +101,9 @@ fun HomeScreen(
 ) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "GOOD MORNING"
-            in 12..17 -> "GOOD AFTERNOON"
-            else -> "GOOD EVENING"
+            in 5..11 -> "Good morning"
+            in 12..17 -> "Good afternoon"
+            else -> "Good evening"
         }
     }
 
@@ -152,8 +157,8 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = greeting,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
@@ -170,7 +175,8 @@ fun HomeScreen(
                 }
 
                 // One-time dismissible first-card guide
-                if (overall.totalCards == 0 && !settings.firstCardGuideDismissed) {
+                val showFirstCardGuide = overall.totalCards == 0 && !settings.firstCardGuideDismissed
+                if (showFirstCardGuide) {
                     item {
                         EmptyHomeGuideCard(
                             onCreateDeck = onOpenDecks,
@@ -195,17 +201,20 @@ fun HomeScreen(
                         onStudyFavorites = onStudyFavorites,
                         onStudyAll = onStudyAll,
                         onStudyLabel = onStudyLabel,
-                        onOpenDecks = onOpenDecks
+                        onOpenDecks = onOpenDecks,
+                        showPrimaryEmptyCta = !showFirstCardGuide
                     )
                 }
 
-                // Today's Activity band — quiet borderless tonal plane for visual contrast
+                // Today's Activity — semantic stat tiles + crisp weekly bar slots
                 item {
-                    TonalPanel(
-                        cornerRadius = 18.dp,
+                    val study = LocalStudyColors.current
+                    val scheme = MaterialTheme.colorScheme
+                    EditorialCard(
+                        cornerRadius = 16.dp,
                         onClick = onOpenAnalytics
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -213,62 +222,67 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = "Today's activity",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.onSurface
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = scheme.primaryContainer
                                 ) {
-                                    Text(
-                                        text = if (settings.advancedAnalyticsEnabled) "Analytics" else "Summary",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (settings.advancedAnalyticsEnabled) "Analytics" else "Summary",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = scheme.onPrimaryContainer
+                                        )
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = scheme.onPrimaryContainer,
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    EditorialStatColumn(
-                                        value = streak.reviewedToday.toString(),
-                                        label = "REVIEWED",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    VerticalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        modifier = Modifier.padding(vertical = 6.dp)
-                                    )
-                                    EditorialStatColumn(
-                                        value = AnalyticsEngine.formatDurationCompact(analytics.todayStudyTimeMs),
-                                        label = "FOCUS TIME",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    VerticalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        modifier = Modifier.padding(vertical = 6.dp)
-                                    )
-                                    EditorialStatColumn(
-                                        value = analytics.todayAccuracyPercent?.let { "$it%" } ?: "—",
-                                        label = "ACCURACY",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(16.dp))
-                                MiniActivitySparkline(buckets = analytics.weeklyActivity)
                             }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                HomeActivityStatTile(
+                                    icon = Icons.Outlined.CheckCircle,
+                                    accent = study.knew,
+                                    accentBg = study.knewContainer,
+                                    value = streak.reviewedToday.toString(),
+                                    label = "Reviewed",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeActivityStatTile(
+                                    icon = Icons.Outlined.Schedule,
+                                    accent = scheme.primary,
+                                    accentBg = scheme.primaryContainer,
+                                    value = AnalyticsEngine.formatDurationCompact(analytics.todayStudyTimeMs),
+                                    label = "Focus time",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                HomeActivityStatTile(
+                                    icon = Icons.Outlined.TrackChanges,
+                                    accent = study.info,
+                                    accentBg = study.infoContainer,
+                                    value = analytics.todayAccuracyPercent?.let { "$it%" } ?: "—",
+                                    label = "Accuracy",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            MiniActivitySparkline(buckets = analytics.weeklyActivity)
                         }
                     }
+                }
 
                 // Recently studied miniature bound decks
                 if (recentlyStudied.isNotEmpty()) {
@@ -383,11 +397,21 @@ private fun EmptyHomeGuideCard(
     onOpenGuide: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    EditorialCard(
-        cornerRadius = 20.dp,
-        modifier = Modifier.testTag("empty_home_guide_card")
+    val study = LocalStudyColors.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = study.heroContainer,
+        border = BorderStroke(
+            width = if (study.isDark) 0.9.dp else 0.8.dp,
+            color = study.heroTrack.copy(alpha = 0.9f)
+        ),
+        shadowElevation = if (study.isDark) 0.dp else 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("empty_home_guide_card")
     ) {
-        Column(modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 20.dp)) {
+        Column(modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 18.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -396,14 +420,14 @@ private fun EmptyHomeGuideCard(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(scheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.AutoStories,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = scheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -411,12 +435,12 @@ private fun EmptyHomeGuideCard(
                     Text(
                         text = "Create your first flashcard",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = study.onHero
                     )
                     Text(
                         text = "Three quick steps to build your library",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = study.heroMuted
                     )
                 }
                 IconButton(
@@ -426,25 +450,25 @@ private fun EmptyHomeGuideCard(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Dismiss first flashcard guide",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = study.heroMuted
                     )
                 }
             }
             Column(
-                modifier = Modifier.padding(end = 12.dp),
+                modifier = Modifier.padding(end = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Spacer(modifier = Modifier.height(6.dp))
                 FirstCardStepLine(
-                    step = "01",
+                    step = "1",
                     text = "Open Decks and create a label with a color and icon."
                 )
                 FirstCardStepLine(
-                    step = "02",
+                    step = "2",
                     text = "Organize topics into folders and subfolders if you like."
                 )
                 FirstCardStepLine(
-                    step = "03",
+                    step = "3",
                     text = "Tap Add card, enter your question and answer, then save."
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -455,6 +479,10 @@ private fun EmptyHomeGuideCard(
                     Button(
                         onClick = onCreateDeck,
                         shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = study.heroButton,
+                            contentColor = study.onHeroButton
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -467,8 +495,12 @@ private fun EmptyHomeGuideCard(
                     OutlinedButton(
                         onClick = onOpenGuide,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.height(48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors()
+                        border = BorderStroke(1.dp, study.heroTrack),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = scheme.surfaceContainerLowest.copy(alpha = if (study.isDark) 0.45f else 0.78f),
+                            contentColor = study.onHero
+                        ),
+                        modifier = Modifier.height(48.dp)
                     ) {
                         Text("Walkthrough", maxLines = 1)
                     }
@@ -483,56 +515,93 @@ private fun FirstCardStepLine(
     step: String,
     text: String
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val study = LocalStudyColors.current
     Row(
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = step,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = MaterialTheme.colorScheme.primary
-        )
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = scheme.primaryContainer,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = step,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = scheme.onPrimaryContainer
+                )
+            }
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .weight(1f)
-                .padding(top = 1.dp)
+            color = study.heroMuted,
+            modifier = Modifier.weight(1f)
         )
     }
 }
 
 @Composable
-private fun EditorialStatColumn(
+private fun HomeActivityStatTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: androidx.compose.ui.graphics.Color,
+    accentBg: androidx.compose.ui.graphics.Color,
     value: String,
     label: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.padding(horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = scheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        border = BorderStroke(0.6.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(accentBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = scheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

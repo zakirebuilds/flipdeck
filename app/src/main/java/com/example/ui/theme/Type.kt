@@ -120,9 +120,9 @@ val AppTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = DmSansFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.5.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.85.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.2.sp
     )
 )

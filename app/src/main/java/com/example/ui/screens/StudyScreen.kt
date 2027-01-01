@@ -766,7 +766,7 @@ private fun FlippableStudyCard(
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = if (showBack) {
-                        Color.White.copy(alpha = 0.1f)
+                        studyColors.onHero.copy(alpha = 0.09f)
                     } else {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                     },
@@ -918,7 +918,7 @@ private fun MultiAnswerRevealList(
             val rowContainerColor = when {
                 isRevealed && onBackSurface -> MaterialTheme.colorScheme.surfaceContainerLowest
                 isRevealed -> studyColors.knewContainer.copy(alpha = 0.45f)
-                onBackSurface -> Color.White.copy(alpha = 0.08f)
+                onBackSurface -> studyColors.onHero.copy(alpha = 0.07f)
                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
             }
             val rowBorderColor = if (isRevealed) {

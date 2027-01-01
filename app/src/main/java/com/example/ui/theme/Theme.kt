@@ -1,7 +1,11 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -9,9 +13,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+private val ThemeTransitionSpec = tween<Color>(
+    durationMillis = 360,
+    easing = FastOutSlowInEasing
+)
 
 @Immutable
 data class StudyColors(
@@ -41,121 +51,133 @@ data class StudyColors(
 )
 
 private val LightStudyColors = StudyColors(
-    again = BerryRose,
-    againContainer = BerryRoseContainer,
-    onAgainContainer = OnBerryRoseContainer,
-    knew = IrisLavender,
-    knewContainer = IrisLavenderContainer,
-    onKnewContainer = OnIrisLavenderContainer,
-    bookmark = LilacMauve,
-    bookmarkContainer = LilacMauveContainer,
-    onBookmarkContainer = OnLilacMauveContainer,
-    info = DuskIndigo,
-    infoContainer = DuskIndigoContainer,
-    onInfoContainer = OnDuskIndigoContainer,
-    heroContainer = AubergineHeroLight,
-    heroContainerTop = AubergineHeroTopLight,
-    onHero = OnAubergineHero,
-    heroMuted = AubergineHeroMuted,
-    heroAccent = AubergineHeroAccent,
-    heroTrack = AubergineHeroTrack,
-    heroComplete = AubergineHeroComplete,
-    heroButton = HeroButtonViolet,
-    onHeroButton = OnHeroButtonViolet,
-    heatmapLevels = listOf(HeatLight0, HeatLight1, HeatLight2, HeatLight3, HeatLight4),
+    again = PrimerDangerLight,
+    againContainer = PrimerDangerContainerLight,
+    onAgainContainer = OnPrimerDangerContainerLight,
+    knew = PrimerSuccessLight,
+    knewContainer = PrimerSuccessContainerLight,
+    onKnewContainer = OnPrimerSuccessContainerLight,
+    bookmark = PrimerWarningLight,
+    bookmarkContainer = PrimerWarningContainerLight,
+    onBookmarkContainer = OnPrimerWarningContainerLight,
+    info = PrimerBlueLight,
+    infoContainer = PrimerBlueContainerLight,
+    onInfoContainer = OnPrimerBlueContainerLight,
+    heroContainer = PrimerHeroLight,
+    heroContainerTop = PrimerHeroLight,
+    onHero = OnPrimerHeroLight,
+    heroMuted = PrimerHeroMutedLight,
+    heroAccent = PrimerHeroAccentLight,
+    heroTrack = PrimerHeroTrackLight,
+    heroComplete = PrimerHeroCompleteLight,
+    heroButton = PrimerHeroButtonLight,
+    onHeroButton = OnPrimerHeroButtonLight,
+    heatmapLevels = listOf(
+        PrimerHeatLight0,
+        PrimerHeatLight1,
+        PrimerHeatLight2,
+        PrimerHeatLight3,
+        PrimerHeatLight4
+    ),
     isDark = false
 )
 
 private val DarkStudyColors = StudyColors(
-    again = BerryRoseDark,
-    againContainer = BerryRoseContainerDark,
-    onAgainContainer = OnBerryRoseContainerDark,
-    knew = IrisLavenderDark,
-    knewContainer = IrisLavenderContainerDark,
-    onKnewContainer = OnIrisLavenderContainerDark,
-    bookmark = LilacMauveDark,
-    bookmarkContainer = LilacMauveContainerDark,
-    onBookmarkContainer = OnLilacMauveContainerDark,
-    info = DuskIndigoDark,
-    infoContainer = DuskIndigoContainerDark,
-    onInfoContainer = OnDuskIndigoContainerDark,
-    heroContainer = AubergineHeroDark,
-    heroContainerTop = AubergineHeroTopDark,
-    onHero = OnAubergineHero,
-    heroMuted = AubergineHeroMuted,
-    heroAccent = AubergineHeroAccent,
-    heroTrack = AubergineHeroTrack,
-    heroComplete = AubergineHeroComplete,
-    heroButton = HeroButtonViolet,
-    onHeroButton = OnHeroButtonViolet,
-    heatmapLevels = listOf(HeatDark0, HeatDark1, HeatDark2, HeatDark3, HeatDark4),
+    again = PrimerDangerDark,
+    againContainer = PrimerDangerContainerDark,
+    onAgainContainer = OnPrimerDangerContainerDark,
+    knew = PrimerSuccessDark,
+    knewContainer = PrimerSuccessContainerDark,
+    onKnewContainer = OnPrimerSuccessContainerDark,
+    bookmark = PrimerWarningDark,
+    bookmarkContainer = PrimerWarningContainerDark,
+    onBookmarkContainer = OnPrimerWarningContainerDark,
+    info = PrimerBlueDark,
+    infoContainer = PrimerBlueContainerDark,
+    onInfoContainer = OnPrimerBlueContainerDark,
+    heroContainer = PrimerHeroDark,
+    heroContainerTop = PrimerHeroDark,
+    onHero = OnPrimerHeroDark,
+    heroMuted = PrimerHeroMutedDark,
+    heroAccent = PrimerHeroAccentDark,
+    heroTrack = PrimerHeroTrackDark,
+    heroComplete = PrimerHeroCompleteDark,
+    heroButton = PrimerHeroButtonDark,
+    onHeroButton = OnPrimerHeroButtonDark,
+    heatmapLevels = listOf(
+        PrimerHeatDark0,
+        PrimerHeatDark1,
+        PrimerHeatDark2,
+        PrimerHeatDark3,
+        PrimerHeatDark4
+    ),
     isDark = true
 )
 
 val LocalStudyColors = staticCompositionLocalOf { LightStudyColors }
 
 private val LightColorScheme = lightColorScheme(
-    primary = RoyalViolet,
-    onPrimary = Color(0xFFFAF7FF),
-    primaryContainer = VioletContainer,
-    onPrimaryContainer = OnVioletContainer,
-    secondary = IrisLavender,
-    onSecondary = Color(0xFFFAF7FF),
-    secondaryContainer = IrisLavenderContainer,
-    onSecondaryContainer = OnIrisLavenderContainer,
-    tertiary = LilacMauve,
-    onTertiary = Color(0xFFFAF7FF),
-    tertiaryContainer = LilacMauveContainer,
-    onTertiaryContainer = OnLilacMauveContainer,
-    error = BerryRose,
-    onError = Color(0xFFFAF7FF),
-    errorContainer = BerryRoseContainer,
-    onErrorContainer = OnBerryRoseContainer,
-    background = LavenderMistCanvas,
-    onBackground = AubergineInk,
-    surface = LavenderMistCanvas,
-    onSurface = AubergineInk,
-    surfaceVariant = LavenderHigh,
-    onSurfaceVariant = PlumNeutralMuted,
-    surfaceContainerLowest = PurePearlCard,
-    surfaceContainerLow = LavenderLow,
-    surfaceContainer = PurePearlCard,
-    surfaceContainerHigh = LavenderHigh,
-    surfaceContainerHighest = LavenderHighest,
-    outline = LavenderOutline,
-    outlineVariant = LavenderOutlineVariant
+    primary = PrimerBlueLight,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = PrimerBlueContainerLight,
+    onPrimaryContainer = OnPrimerBlueContainerLight,
+    secondary = PrimerSecondaryLight,
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = PrimerSecondaryContainerLight,
+    onSecondaryContainer = OnPrimerSecondaryContainerLight,
+    tertiary = PrimerSuccessLight,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = PrimerSuccessContainerLight,
+    onTertiaryContainer = OnPrimerSuccessContainerLight,
+    error = PrimerDangerLight,
+    onError = Color(0xFFFFFFFF),
+    errorContainer = PrimerDangerContainerLight,
+    onErrorContainer = OnPrimerDangerContainerLight,
+    background = PrimerCanvasLight,
+    onBackground = PrimerInkLight,
+    surface = PrimerCanvasLight,
+    onSurface = PrimerInkLight,
+    surfaceVariant = PrimerInsetLight,
+    onSurfaceVariant = PrimerMutedLight,
+    surfaceContainerLowest = PrimerCardLight,
+    surfaceContainerLow = PrimerInsetLight,
+    surfaceContainer = PrimerChromeLight,
+    surfaceContainerHigh = PrimerHighLight,
+    surfaceContainerHighest = PrimerHighestLight,
+    outline = PrimerOutlineLight,
+    outlineVariant = PrimerBorderLight
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = SoftVioletDark,
-    onPrimary = Color(0xFF230E47),
-    primaryContainer = VioletContainerDark,
-    onPrimaryContainer = OnVioletContainerDark,
-    secondary = IrisLavenderDark,
-    onSecondary = Color(0xFF1F1142),
-    secondaryContainer = IrisLavenderContainerDark,
-    onSecondaryContainer = OnIrisLavenderContainerDark,
-    tertiary = LilacMauveDark,
-    onTertiary = Color(0xFF331144),
-    tertiaryContainer = LilacMauveContainerDark,
-    onTertiaryContainer = OnLilacMauveContainerDark,
-    error = BerryRoseDark,
-    onError = Color(0xFF430C20),
-    errorContainer = BerryRoseContainerDark,
-    onErrorContainer = OnBerryRoseContainerDark,
-    background = AubergineCanvas,
-    onBackground = PearlText,
-    surface = AubergineCanvas,
-    onSurface = PearlText,
-    surfaceVariant = AubergineHigh,
-    onSurfaceVariant = LavenderNeutralMuted,
-    surfaceContainerLowest = AubergineCard,
-    surfaceContainerLow = AubergineLow,
-    surfaceContainer = AubergineCard,
-    surfaceContainerHigh = AubergineHigh,
-    surfaceContainerHighest = AubergineHighest,
-    outline = AubergineOutline,
-    outlineVariant = AubergineOutlineVariant
+    primary = PrimerBlueDark,
+    onPrimary = Color(0xFF14181F),
+    primaryContainer = PrimerBlueContainerDark,
+    onPrimaryContainer = OnPrimerBlueContainerDark,
+    secondary = PrimerSecondaryDark,
+    onSecondary = Color(0xFF1C2128),
+    secondaryContainer = PrimerSecondaryContainerDark,
+    onSecondaryContainer = OnPrimerSecondaryContainerDark,
+    tertiary = PrimerSuccessDark,
+    onTertiary = Color(0xFF102414),
+    tertiaryContainer = PrimerSuccessContainerDark,
+    onTertiaryContainer = OnPrimerSuccessContainerDark,
+    error = PrimerDangerDark,
+    onError = Color(0xFF3E1014),
+    errorContainer = PrimerDangerContainerDark,
+    onErrorContainer = OnPrimerDangerContainerDark,
+    background = PrimerCanvasDark,
+    onBackground = PrimerInkDark,
+    surface = PrimerCanvasDark,
+    onSurface = PrimerInkDark,
+    surfaceVariant = PrimerHighDark,
+    onSurfaceVariant = PrimerMutedDark,
+    surfaceContainerLowest = PrimerCardDark,
+    surfaceContainerLow = PrimerInsetDark,
+    surfaceContainer = PrimerChromeDark,
+    surfaceContainerHigh = PrimerHighDark,
+    surfaceContainerHighest = PrimerHighestDark,
+    outline = PrimerOutlineDark,
+    outlineVariant = PrimerBorderDark
 )
 
 private val AppShapes = Shapes(
@@ -167,16 +189,119 @@ private val AppShapes = Shapes(
 )
 
 @Composable
+private fun animateThemeColor(target: Color, label: String): Color {
+    val value by animateColorAsState(
+        targetValue = target,
+        animationSpec = ThemeTransitionSpec,
+        label = label
+    )
+    return value
+}
+
+@Composable
+private fun animatedColorScheme(target: ColorScheme): ColorScheme {
+    return target.copy(
+        primary = animateThemeColor(target.primary, "primary"),
+        onPrimary = animateThemeColor(target.onPrimary, "onPrimary"),
+        primaryContainer = animateThemeColor(target.primaryContainer, "primaryContainer"),
+        onPrimaryContainer = animateThemeColor(target.onPrimaryContainer, "onPrimaryContainer"),
+        secondary = animateThemeColor(target.secondary, "secondary"),
+        onSecondary = animateThemeColor(target.onSecondary, "onSecondary"),
+        secondaryContainer = animateThemeColor(target.secondaryContainer, "secondaryContainer"),
+        onSecondaryContainer = animateThemeColor(target.onSecondaryContainer, "onSecondaryContainer"),
+        tertiary = animateThemeColor(target.tertiary, "tertiary"),
+        onTertiary = animateThemeColor(target.onTertiary, "onTertiary"),
+        tertiaryContainer = animateThemeColor(target.tertiaryContainer, "tertiaryContainer"),
+        onTertiaryContainer = animateThemeColor(target.onTertiaryContainer, "onTertiaryContainer"),
+        error = animateThemeColor(target.error, "error"),
+        onError = animateThemeColor(target.onError, "onError"),
+        errorContainer = animateThemeColor(target.errorContainer, "errorContainer"),
+        onErrorContainer = animateThemeColor(target.onErrorContainer, "onErrorContainer"),
+        background = animateThemeColor(target.background, "background"),
+        onBackground = animateThemeColor(target.onBackground, "onBackground"),
+        surface = animateThemeColor(target.surface, "surface"),
+        onSurface = animateThemeColor(target.onSurface, "onSurface"),
+        surfaceVariant = animateThemeColor(target.surfaceVariant, "surfaceVariant"),
+        onSurfaceVariant = animateThemeColor(target.onSurfaceVariant, "onSurfaceVariant"),
+        surfaceContainerLowest = animateThemeColor(target.surfaceContainerLowest, "scLowest"),
+        surfaceContainerLow = animateThemeColor(target.surfaceContainerLow, "scLow"),
+        surfaceContainer = animateThemeColor(target.surfaceContainer, "sc"),
+        surfaceContainerHigh = animateThemeColor(target.surfaceContainerHigh, "scHigh"),
+        surfaceContainerHighest = animateThemeColor(target.surfaceContainerHighest, "scHighest"),
+        outline = animateThemeColor(target.outline, "outline"),
+        outlineVariant = animateThemeColor(target.outlineVariant, "outlineVariant")
+    )
+}
+
+@Composable
+private fun animatedStudyColors(target: StudyColors): StudyColors {
+    val animatedHeatmap = target.heatmapLevels.mapIndexed { idx, color ->
+        animateThemeColor(color, "heat_$idx")
+    }
+    return target.copy(
+        again = animateThemeColor(target.again, "again"),
+        againContainer = animateThemeColor(target.againContainer, "againContainer"),
+        onAgainContainer = animateThemeColor(target.onAgainContainer, "onAgainContainer"),
+        knew = animateThemeColor(target.knew, "knew"),
+        knewContainer = animateThemeColor(target.knewContainer, "knewContainer"),
+        onKnewContainer = animateThemeColor(target.onKnewContainer, "onKnewContainer"),
+        bookmark = animateThemeColor(target.bookmark, "bookmark"),
+        bookmarkContainer = animateThemeColor(target.bookmarkContainer, "bookmarkContainer"),
+        onBookmarkContainer = animateThemeColor(target.onBookmarkContainer, "onBookmarkContainer"),
+        info = animateThemeColor(target.info, "info"),
+        infoContainer = animateThemeColor(target.infoContainer, "infoContainer"),
+        onInfoContainer = animateThemeColor(target.onInfoContainer, "onInfoContainer"),
+        heroContainer = animateThemeColor(target.heroContainer, "heroContainer"),
+        heroContainerTop = animateThemeColor(target.heroContainerTop, "heroContainerTop"),
+        onHero = animateThemeColor(target.onHero, "onHero"),
+        heroMuted = animateThemeColor(target.heroMuted, "heroMuted"),
+        heroAccent = animateThemeColor(target.heroAccent, "heroAccent"),
+        heroTrack = animateThemeColor(target.heroTrack, "heroTrack"),
+        heroComplete = animateThemeColor(target.heroComplete, "heroComplete"),
+        heroButton = animateThemeColor(target.heroButton, "heroButton"),
+        onHeroButton = animateThemeColor(target.onHeroButton, "onHeroButton"),
+        heatmapLevels = animatedHeatmap
+    )
+}
+
+@Composable
 fun FlipdeckTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
+<<<<<<< Updated upstream
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val studyColors = if (darkTheme) DarkStudyColors else LightStudyColors
+=======
+    val baseScheme = when {
+        curatedTheme?.spec != null -> buildCuratedColorScheme(curatedTheme, darkTheme)
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
+    val targetScheme = if (darkTheme && amoledBlack) {
+        applyAmoledOverride(baseScheme)
+    } else {
+        baseScheme
+    }
 
-    CompositionLocalProvider(LocalStudyColors provides studyColors) {
+    val baseStudyColors = when {
+        curatedTheme?.spec != null -> buildCuratedStudyColors(curatedTheme, darkTheme)
+        darkTheme -> DarkStudyColors
+        else -> LightStudyColors
+    }
+    val targetStudyColors = if (darkTheme && amoledBlack) {
+        applyAmoledStudyOverride(baseStudyColors)
+    } else {
+        baseStudyColors
+    }
+>>>>>>> Stashed changes
+
+    val smoothScheme = animatedColorScheme(targetScheme)
+    val smoothStudyColors = animatedStudyColors(targetStudyColors)
+
+    CompositionLocalProvider(LocalStudyColors provides smoothStudyColors) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = smoothScheme,
             typography = AppTypography,
             shapes = AppShapes,
             content = content

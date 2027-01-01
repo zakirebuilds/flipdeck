@@ -375,7 +375,7 @@ private fun DecksAndFlipDemoPage() {
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = if (showBack) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.1f)
+                    color = if (showBack) studyColors.onHero.copy(alpha = 0.09f)
                     else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.TopCenter)
                 ) {
