@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -10,7 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 @Immutable
@@ -93,6 +99,7 @@ private val DarkStudyColors = StudyColors(
 )
 
 val LocalStudyColors = staticCompositionLocalOf { LightStudyColors }
+val LocalSurfaceStyle = staticCompositionLocalOf { SurfaceStyle.STANDARD }
 
 private val LightColorScheme = lightColorScheme(
     primary = RoyalViolet,
@@ -169,17 +176,93 @@ private val AppShapes = Shapes(
 @Composable
 fun FlipdeckTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentColor: AccentColorOption = AccentColorOption.PURPLE,
+    surfaceStyle: SurfaceStyle = SurfaceStyle.STANDARD,
+    curatedTheme: CuratedTheme? = null,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val studyColors = if (darkTheme) DarkStudyColors else LightStudyColors
+    val baseScheme = when {
+        curatedTheme != null -> buildCuratedColorScheme(curatedTheme, darkTheme)
+        accentColor == AccentColorOption.PURPLE -> if (darkTheme) DarkColorScheme else LightColorScheme
+        darkTheme -> DarkColorScheme.copy(
+            primary = accentColor.swatchDark,
+            primaryContainer = accentColor.containerDark,
+            onPrimaryContainer = accentColor.onContainerDark
+        )
+        else -> LightColorScheme.copy(
+            primary = accentColor.swatchLight,
+            primaryContainer = accentColor.containerLight,
+            onPrimaryContainer = accentColor.onContainerLight
+        )
+    }
 
-    CompositionLocalProvider(LocalStudyColors provides studyColors) {
+    val colorScheme = if (surfaceStyle == SurfaceStyle.GLASS) {
+        if (darkTheme) {
+            baseScheme.copy(
+                surfaceContainerLowest = baseScheme.surfaceContainerLowest.copy(alpha = 0.68f),
+                surfaceContainerLow = baseScheme.surfaceContainerLow.copy(alpha = 0.52f),
+                surfaceContainer = baseScheme.surfaceContainer.copy(alpha = 0.64f),
+                surfaceContainerHigh = baseScheme.surfaceContainerHigh.copy(alpha = 0.62f),
+                outlineVariant = Color.White.copy(alpha = 0.14f)
+            )
+        } else {
+            baseScheme.copy(
+                surfaceContainerLowest = Color.White.copy(alpha = 0.72f),
+                surfaceContainerLow = Color.White.copy(alpha = 0.54f),
+                surfaceContainer = Color.White.copy(alpha = 0.68f),
+                surfaceContainerHigh = Color.White.copy(alpha = 0.62f),
+                outlineVariant = Color.White.copy(alpha = 0.65f)
+            )
+        }
+    } else {
+        baseScheme
+    }
+
+    val studyColors = when {
+        curatedTheme != null -> buildCuratedStudyColors(curatedTheme, darkTheme)
+        accentColor == AccentColorOption.PURPLE -> if (darkTheme) DarkStudyColors else LightStudyColors
+        darkTheme -> DarkStudyColors.copy(
+            heroButton = accentColor.heroButton,
+            heroAccent = accentColor.swatchDark,
+            heroComplete = accentColor.swatchDark
+        )
+        else -> LightStudyColors.copy(
+            heroButton = accentColor.heroButton,
+            heroAccent = lerp(accentColor.swatchLight, Color.White, 0.62f),
+            heroComplete = lerp(accentColor.swatchLight, Color.White, 0.58f)
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalStudyColors provides studyColors,
+        LocalSurfaceStyle provides surfaceStyle
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,
-            shapes = AppShapes,
-            content = content
-        )
+            shapes = AppShapes
+        ) {
+            if (surfaceStyle == SurfaceStyle.GLASS) {
+                val topGlow = baseScheme.primary.copy(alpha = if (darkTheme) 0.22f else 0.16f)
+                val bottomGlow = baseScheme.secondary.copy(alpha = if (darkTheme) 0.16f else 0.12f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    lerp(baseScheme.background, topGlow, 0.65f),
+                                    baseScheme.background,
+                                    lerp(baseScheme.background, bottomGlow, 0.55f)
+                                )
+                            )
+                        )
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        }
     }
 }

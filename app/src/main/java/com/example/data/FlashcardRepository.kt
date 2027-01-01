@@ -338,14 +338,30 @@ class FlashcardRepository(
         }
     }
 
-    suspend fun exportBackupJson(): String {
-        val labels = dao.getAllLabelsOnce()
-        val allCards = dao.getAllCardsOnce().groupBy { it.labelId }
-        val allFolders = dao.getAllFoldersOnce()
+    suspend fun exportBackupJson(
+        scope: ExportScope = ExportScope.ALL,
+        currentSettings: AppSettings? = null
+    ): String {
+        val includeLabels = scope != ExportScope.SETTINGS_ONLY
+        val includeProgress = scope == ExportScope.ALL || scope == ExportScope.DECKS_WITH_PROGRESS
+        val backupSettings = if (scope == ExportScope.ALL || scope == ExportScope.SETTINGS_ONLY) {
+            currentSettings?.let { BackupSettings.fromAppSettings(it) }
+        } else {
+            null
+        }
+        val labels = if (includeLabels) dao.getAllLabelsOnce() else emptyList()
+        val allCards = if (includeLabels) dao.getAllCardsOnce().groupBy { it.labelId } else emptyMap()
+        val allFolders = if (includeLabels) dao.getAllFoldersOnce() else emptyList()
         val payload = labels.map { label ->
             label to (allCards[label.id].orEmpty())
         }
-        return BackupJsonCodec.encode(payload, allFolders)
+        return BackupJsonCodec.encode(
+            labelsWithCards = payload,
+            allFolders = allFolders,
+            includeLabels = includeLabels,
+            includeProgress = includeProgress,
+            settings = backupSettings
+        )
     }
 
     suspend fun importBackup(

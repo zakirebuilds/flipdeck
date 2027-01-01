@@ -32,10 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.Palette
@@ -76,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,6 +87,11 @@ import com.example.R
 import com.example.data.AppSettings
 import com.example.data.ThemeMode
 import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.theme.AccentColorOption
+import com.example.ui.theme.CuratedTheme
+import com.example.ui.theme.LocalStudyColors
+import com.example.ui.theme.LocalSurfaceStyle
+import com.example.ui.theme.SurfaceStyle
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -118,6 +123,7 @@ fun SettingsScreen(
     onAdvancedAnalyticsToggle: (Boolean) -> Unit,
     onUnlockAdvancedSettings: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onCuratedThemeChange: (CuratedTheme?) -> Unit,
     onShuffleChange: (Boolean) -> Unit,
     onCardsPerSessionChange: (Int) -> Unit,
     onDailyGoalChange: (Int) -> Unit,
@@ -126,8 +132,8 @@ fun SettingsScreen(
     onRemindersToggle: (Boolean) -> Unit,
     onReminderTimeChange: (hour: Int, minute: Int) -> Unit,
     onReverseFlashcardsToggle: (Boolean) -> Unit,
-    onImportClick: () -> Unit,
-    onExportClick: () -> Unit,
+    onOpenThemes: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenAiGuide: () -> Unit,
     onOpenGuide: () -> Unit,
     onResetAllProgress: () -> Unit,
@@ -208,17 +214,18 @@ fun SettingsScreen(
     }
 
     val activeTab = if (settings.advancedSettingsUnlocked) selectedTab else SettingsTab.GENERAL
+    val isGlass = LocalSurfaceStyle.current == SurfaceStyle.GLASS
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
         contentWindowInsets = if (onBack != null) WindowInsets.safeDrawing else WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (onBack != null) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background
                     ),
                     navigationIcon = {
                         IconButton(
@@ -308,45 +315,69 @@ fun SettingsScreen(
                     if (activeTab == SettingsTab.GENERAL) {
                         // Appearance
                         item {
+                            val currentAccent = AccentColorOption.fromKey(settings.accentColorKey)
+                            val currentSurface = SurfaceStyle.fromKey(settings.surfaceStyleKey)
+                            val currentCurated = if (settings.advancedSettingsUnlocked) {
+                                CuratedTheme.fromKeyOrNull(settings.curatedThemeKey)
+                            } else {
+                                null
+                            }
+                            val themesSummary = buildString {
+                                append(currentCurated?.displayName ?: currentAccent.displayName)
+                                if (currentSurface == SurfaceStyle.GLASS) append(" · Glass")
+                            }
                             SettingsSection(title = stringResource(R.string.settings_appearance)) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Palette,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Palette,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.theme_label),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        val modes = listOf(
+                                            ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                                            ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                                            ThemeMode.DARK to stringResource(R.string.theme_dark)
                                         )
-                                        Text(
-                                            text = stringResource(R.string.theme_label),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val modes = listOf(
-                                        ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                                        ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                        ThemeMode.DARK to stringResource(R.string.theme_dark)
-                                    )
-                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                        modes.forEachIndexed { index, (mode, label) ->
-                                            SegmentedButton(
-                                                selected = settings.themeMode == mode,
-                                                onClick = { onThemeModeChange(mode) },
-                                                shape = SegmentedButtonDefaults.itemShape(
-                                                    index = index,
-                                                    count = modes.size
-                                                ),
-                                                modifier = Modifier.testTag("theme_option_${mode.key}")
-                                            ) {
-                                                Text(label)
+                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                            modes.forEachIndexed { index, (mode, label) ->
+                                                SegmentedButton(
+                                                    selected = settings.themeMode == mode,
+                                                    onClick = { onThemeModeChange(mode) },
+                                                    shape = SegmentedButtonDefaults.itemShape(
+                                                        index = index,
+                                                        count = modes.size
+                                                    ),
+                                                    modifier = Modifier.testTag("theme_option_${mode.key}")
+                                                ) {
+                                                    Text(label)
+                                                }
                                             }
                                         }
                                     }
+                                    SettingsDivider()
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.Palette,
+                                        title = "Themes",
+                                        subtitle = "Primary color, Glass style · $themesSummary",
+                                        iconTint = MaterialTheme.colorScheme.primary,
+                                        titleColor = MaterialTheme.colorScheme.onSurface,
+                                        testTag = "settings_themes_row",
+                                        showChevron = true,
+                                        onClick = onOpenThemes
+                                    )
                                 }
                             }
                         }
@@ -603,32 +634,19 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Backup & import (moved from Profile)
+                        // Backup (dedicated subpage containing Import and Export with options)
                         item {
-                            SettingsSection(title = "Backup & import") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    SettingsActionRow(
-                                        icon = Icons.Outlined.FileUpload,
-                                        title = "Import JSON",
-                                        subtitle = "Validate and preview a local .json file",
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        titleColor = MaterialTheme.colorScheme.onSurface,
-                                        testTag = "settings_import_json_row",
-                                        showChevron = true,
-                                        onClick = onImportClick
-                                    )
-                                    SettingsDivider()
-                                    SettingsActionRow(
-                                        icon = Icons.Outlined.FileDownload,
-                                        title = "Export JSON backup",
-                                        subtitle = "Save all decks, cards, hints, and progress",
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        titleColor = MaterialTheme.colorScheme.onSurface,
-                                        testTag = "settings_export_json_row",
-                                        showChevron = true,
-                                        onClick = onExportClick
-                                    )
-                                }
+                            SettingsSection(title = "Backup") {
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Backup,
+                                    title = "Backup",
+                                    subtitle = "Import and export decks, progress, or settings",
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    titleColor = MaterialTheme.colorScheme.onSurface,
+                                    testTag = "settings_backup_row",
+                                    showChevron = true,
+                                    onClick = onOpenBackup
+                                )
                             }
                         }
 
@@ -754,6 +772,46 @@ fun SettingsScreen(
                                         checked = settings.advancedAnalyticsEnabled,
                                         onCheckedChange = onAdvancedAnalyticsToggle,
                                         modifier = Modifier.testTag("feature_advanced_analytics_switch")
+                                    )
+                                }
+                            }
+                        }
+
+                        // 12 Curated Themes (only visible inside unlocked Advanced tab)
+                        item {
+                            val activeCurated = CuratedTheme.fromKeyOrNull(settings.curatedThemeKey)
+                            val isDark = LocalStudyColors.current.isDark
+                            SettingsSection(
+                                title = "Advanced themes",
+                                subtitle = "12 handcrafted themes available only in Advanced settings"
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (activeCurated != null) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Active: ${activeCurated.displayName}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            TextButton(
+                                                onClick = { onCuratedThemeChange(null) },
+                                                modifier = Modifier.testTag("advanced_themes_reset_button")
+                                            ) {
+                                                Text("Reset")
+                                            }
+                                        }
+                                    }
+                                    CuratedThemesGrid(
+                                        selectedTheme = activeCurated,
+                                        isDark = isDark,
+                                        onSelect = { onCuratedThemeChange(it) }
                                     )
                                 }
                             }

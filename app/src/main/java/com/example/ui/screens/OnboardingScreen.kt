@@ -273,12 +273,13 @@ private fun WelcomePage(
     onProfileNameChange: (String) -> Unit
 ) {
     Image(
-        painter = painterResource(R.drawable.img_onboarding_cards),
-        contentDescription = "Stacked flashcards illustration",
-        contentScale = ContentScale.Fit,
+        painter = painterResource(R.drawable.img_onboarding_cards_purple_1798788229955),
+        contentDescription = "Stack of flashcards",
+        contentScale = ContentScale.Crop,
         modifier = Modifier
-            .fillMaxWidth(0.9f)
-            .aspectRatio(320f / 192f)
+            .fillMaxWidth(0.86f)
+            .aspectRatio(16f / 11f)
+            .clip(RoundedCornerShape(18.dp))
     )
     Spacer(modifier = Modifier.height(26.dp))
     Text(

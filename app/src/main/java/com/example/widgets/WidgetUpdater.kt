@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Refreshes both Flipdeck home screen widgets whenever app data changes.
+ * Refreshes all Flipdeck home screen widgets whenever app data changes.
  */
 object WidgetUpdater {
     fun requestUpdate(context: Context) {
@@ -16,6 +16,8 @@ object WidgetUpdater {
             try {
                 DueStreakWidget().updateAll(appContext)
                 RandomCardWidget().updateAll(appContext)
+                DailyGoalWidget().updateAll(appContext)
+                DeckSummaryWidget().updateAll(appContext)
             } catch (_: Exception) {
                 // Safe no-op if widgets are not supported or none are placed
             }

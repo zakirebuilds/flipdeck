@@ -188,10 +188,11 @@ fun JsonImportPreviewDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (preview.cardsWithHints > 0 || preview.multiAnswerCardsCount > 0) {
+                    if (preview.cardsWithHints > 0 || preview.multiAnswerCardsCount > 0 || preview.payload.settings != null) {
                         val extras = buildList {
                             if (preview.cardsWithHints > 0) add("${preview.cardsWithHints} with hints")
                             if (preview.multiAnswerCardsCount > 0) add("${preview.multiAnswerCardsCount} multi-answer")
+                            if (preview.payload.settings != null) add("Includes app settings")
                         }.joinToString(" · ")
                         Text(
                             text = extras,
