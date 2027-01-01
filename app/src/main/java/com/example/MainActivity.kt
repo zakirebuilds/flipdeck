@@ -25,6 +25,7 @@ import com.example.data.ThemeMode
 import com.example.ui.FlipdeckApp
 import com.example.ui.FlashcardViewModel
 import com.example.ui.screens.FlipdeckSplashScreen
+import com.example.ui.theme.CuratedTheme
 import com.example.ui.theme.FlipdeckTheme
 import com.example.widgets.WidgetUpdater
 
@@ -56,9 +57,18 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+            val activeCuratedTheme = CuratedTheme.resolveForSettings(
+                value = loadedSettings?.curatedThemeKey,
+                advancedUnlocked = loadedSettings?.advancedSettingsUnlocked ?: false
+            )
+            val amoledBlack = loadedSettings?.amoledBlackEnabled ?: false
             var showSplash by remember { mutableStateOf(isColdStart) }
 
-            FlipdeckTheme(darkTheme = darkTheme) {
+            FlipdeckTheme(
+                darkTheme = darkTheme,
+                amoledBlack = amoledBlack,
+                curatedTheme = activeCuratedTheme
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (loadedSettings != null) {
                         FlipdeckApp(

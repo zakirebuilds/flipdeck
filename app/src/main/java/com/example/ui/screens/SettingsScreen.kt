@@ -132,6 +132,7 @@ fun SettingsScreen(
     onOpenGuide: () -> Unit,
     onResetAllProgress: () -> Unit,
     onDeleteAllData: () -> Unit,
+    onOpenThemes: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -140,6 +141,8 @@ fun SettingsScreen(
     }
 
     val context = LocalContext.current
+    val cardsPerSessionTitle = stringResource(R.string.cards_per_session_title)
+    val dailyGoalTitle = stringResource(R.string.daily_goal_title)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -348,6 +351,23 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                                if (onOpenThemes != null) {
+                                    SettingsDivider()
+                                    SettingsActionRow(
+                                        icon = Icons.Outlined.Palette,
+                                        title = "Themes",
+                                        subtitle = if (settings.amoledBlackEnabled) {
+                                            "Pure black (AMOLED) & palettes"
+                                        } else {
+                                            "Palettes & pure black (AMOLED)"
+                                        },
+                                        iconTint = MaterialTheme.colorScheme.primary,
+                                        titleColor = MaterialTheme.colorScheme.onSurface,
+                                        testTag = "settings_themes_row",
+                                        showChevron = true,
+                                        onClick = onOpenThemes
+                                    )
+                                }
                             }
                         }
 
@@ -472,7 +492,7 @@ fun SettingsScreen(
                                         testTag = "session_limit_value",
                                         onClick = {
                                             numericDialogConfig = NumericSettingDialogConfig(
-                                                title = context.getString(R.string.cards_per_session_title),
+                                                title = cardsPerSessionTitle,
                                                 helperText = "Enter 0 to study all cards in a session.",
                                                 currentValue = settings.cardsPerSession,
                                                 minValue = 0,
@@ -484,12 +504,12 @@ fun SettingsScreen(
                                     SettingsDivider()
 
                                     NumericInputRow(
-                                        label = stringResource(R.string.daily_goal_title),
+                                        label = dailyGoalTitle,
                                         valueText = settings.dailyGoal.toString(),
                                         testTag = "daily_goal_value",
                                         onClick = {
                                             numericDialogConfig = NumericSettingDialogConfig(
-                                                title = context.getString(R.string.daily_goal_title),
+                                                title = dailyGoalTitle,
                                                 helperText = "Target number of cards to review each day (minimum 1).",
                                                 currentValue = settings.dailyGoal,
                                                 minValue = 1,

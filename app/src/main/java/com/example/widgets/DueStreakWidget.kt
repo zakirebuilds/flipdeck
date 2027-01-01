@@ -45,7 +45,10 @@ class DueStreakWidget : GlanceAppWidget() {
             val repo = FlashcardRepository(AppDatabase.getInstance(context))
             val settings = SettingsRepository(context).getSettingsOnce()
             val dueToday = repo.countDueCardsOnce()
-            val streak = StreakCalculator.compute(repo.getDailyReviewCountsOnce())
+            val streak = StreakCalculator.compute(
+                counts = repo.getDailyReviewCountsOnce(),
+                graceDayEnabled = settings.graceDayEnabled
+            )
             WidgetSummary(
                 dueToday = dueToday,
                 streakDays = streak.currentStreak,

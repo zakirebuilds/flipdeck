@@ -46,10 +46,61 @@ data class BackupLabel(
         get() = folders.size + folders.sumOf { it.totalFolderCount }
 }
 
+enum class ExportScope(
+    val key: String,
+    val includeLabels: Boolean,
+    val includeProgress: Boolean,
+    val includeSettings: Boolean
+) {
+    ALL("all", includeLabels = true, includeProgress = true, includeSettings = true),
+    PROGRESS("progress", includeLabels = true, includeProgress = true, includeSettings = false),
+    DECKS("decks", includeLabels = true, includeProgress = false, includeSettings = false),
+    SETTINGS("settings", includeLabels = false, includeProgress = false, includeSettings = true)
+}
+
+data class BackupSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val amoledBlackEnabled: Boolean = false,
+    val curatedThemeKey: String = "",
+    val shuffleEnabled: Boolean = false,
+    val cardsPerSession: Int = 20,
+    val dailyGoal: Int = 10,
+    val weeklyGoal: Int = 50,
+    val graceDayEnabled: Boolean = true,
+    val remindersEnabled: Boolean = false,
+    val reminderHour: Int = 19,
+    val reminderMinute: Int = 0,
+    val reverseFlashcardsEnabled: Boolean = false,
+    val profileName: String = "",
+    val advancedSettingsUnlocked: Boolean = false,
+    val advancedAnalyticsEnabled: Boolean = false
+) {
+    companion object {
+        fun fromAppSettings(settings: AppSettings): BackupSettings = BackupSettings(
+            themeMode = settings.themeMode,
+            amoledBlackEnabled = settings.amoledBlackEnabled,
+            curatedThemeKey = settings.curatedThemeKey,
+            shuffleEnabled = settings.shuffleEnabled,
+            cardsPerSession = settings.cardsPerSession,
+            dailyGoal = settings.dailyGoal,
+            weeklyGoal = settings.weeklyGoal,
+            graceDayEnabled = settings.graceDayEnabled,
+            remindersEnabled = settings.remindersEnabled,
+            reminderHour = settings.reminderHour,
+            reminderMinute = settings.reminderMinute,
+            reverseFlashcardsEnabled = settings.reverseFlashcardsEnabled,
+            profileName = settings.profileName,
+            advancedSettingsUnlocked = settings.advancedSettingsUnlocked,
+            advancedAnalyticsEnabled = settings.advancedAnalyticsEnabled
+        )
+    }
+}
+
 data class BackupPayload(
     val version: Int,
     val labels: List<BackupLabel>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val settings: BackupSettings? = null
 )
 
 sealed interface BackupParseResult {
@@ -90,7 +141,27 @@ object BackupJsonCodec {
     const val SUPPORTED_VERSION = 1
     private const val MAX_FOLDER_DEPTH = 64
 
-    private val ROOT_KEYS = setOf("version", "labels")
+    private val ROOT_KEYS = setOf("version", "labels", "settings")
+    private val SETTINGS_KEYS = setOf(
+        "themeMode",
+        "amoledBlackEnabled",
+        "curatedThemeKey",
+        "shuffleEnabled",
+        "cardsPerSession",
+        "dailyGoal",
+        "weeklyGoal",
+        "graceDayEnabled",
+        "remindersEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "reverseFlashcardsEnabled",
+        "profileName",
+        "advancedSettingsUnlocked",
+        "advancedAnalyticsEnabled",
+        // Legacy keys accepted silently for backward compatibility
+        "accentColorKey",
+        "surfaceStyleKey"
+    )
     private val LABEL_KEYS = setOf("name", "color", "icon", "cards", "folders")
     private val FOLDER_KEYS = setOf("name", "cards", "folders")
     private val CARD_KEYS = setOf(
@@ -519,43 +590,78 @@ Here is my study material:
 
     fun encode(
         labelsWithCards: List<Pair<Label, List<Flashcard>>>,
-        allFolders: List<Folder> = emptyList()
+        allFolders: List<Folder> = emptyList(),
+        includeLabels: Boolean = true,
+        includeProgress: Boolean = true,
+        settings: BackupSettings? = null
     ): String {
         val root = JSONObject()
         root.put("version", SUPPORTED_VERSION)
 
-        val foldersByLabel = allFolders.groupBy { it.labelId }
-        val labelsArray = JSONArray()
+        if (includeLabels) {
+            val foldersByLabel = allFolders.groupBy { it.labelId }
+            val labelsArray = JSONArray()
 
-        for ((label, cards) in labelsWithCards) {
-            val labelObj = JSONObject()
-            labelObj.put("name", label.name)
-            labelObj.put("color", LabelStyleDefaults.normalizeColorKey(label.colorKey))
-            labelObj.put("icon", LabelStyleDefaults.normalizeIconKey(label.iconKey))
+            for ((label, cards) in labelsWithCards) {
+                val labelObj = JSONObject()
+                labelObj.put("name", label.name)
+                labelObj.put("color", LabelStyleDefaults.normalizeColorKey(label.colorKey))
+                labelObj.put("icon", LabelStyleDefaults.normalizeIconKey(label.iconKey))
 
-            val labelFolders = foldersByLabel[label.id].orEmpty()
-            val validFolderIds = labelFolders.map { it.id }.toSet()
-            val cardsByFolder = cards.groupBy { card ->
-                card.folderId?.takeIf { it in validFolderIds }
-            }
+                val labelFolders = foldersByLabel[label.id].orEmpty()
+                val validFolderIds = labelFolders.map { it.id }.toSet()
+                val cardsByFolder = cards.groupBy { card ->
+                    card.folderId?.takeIf { it in validFolderIds }
+                }
 
-            labelObj.put("cards", encodeCardsArray(cardsByFolder[null].orEmpty()))
-
-            val childrenByParent = labelFolders.groupBy { folder ->
-                folder.parentFolderId?.takeIf { it in validFolderIds }
-            }
-            val topLevelFolders = childrenByParent[null].orEmpty()
-            if (topLevelFolders.isNotEmpty()) {
                 labelObj.put(
-                    "folders",
-                    encodeFoldersArray(topLevelFolders, childrenByParent, cardsByFolder, depth = 0)
+                    "cards",
+                    encodeCardsArray(cardsByFolder[null].orEmpty(), includeProgress = includeProgress)
                 )
+
+                val childrenByParent = labelFolders.groupBy { folder ->
+                    folder.parentFolderId?.takeIf { it in validFolderIds }
+                }
+                val topLevelFolders = childrenByParent[null].orEmpty()
+                if (topLevelFolders.isNotEmpty()) {
+                    labelObj.put(
+                        "folders",
+                        encodeFoldersArray(
+                            topLevelFolders,
+                            childrenByParent,
+                            cardsByFolder,
+                            depth = 0,
+                            includeProgress = includeProgress
+                        )
+                    )
+                }
+
+                labelsArray.put(labelObj)
             }
 
-            labelsArray.put(labelObj)
+            root.put("labels", labelsArray)
         }
 
-        root.put("labels", labelsArray)
+        if (settings != null) {
+            val settingsObj = JSONObject()
+            settingsObj.put("themeMode", settings.themeMode.key)
+            settingsObj.put("amoledBlackEnabled", settings.amoledBlackEnabled)
+            settingsObj.put("curatedThemeKey", settings.curatedThemeKey)
+            settingsObj.put("shuffleEnabled", settings.shuffleEnabled)
+            settingsObj.put("cardsPerSession", settings.cardsPerSession)
+            settingsObj.put("dailyGoal", settings.dailyGoal)
+            settingsObj.put("weeklyGoal", settings.weeklyGoal)
+            settingsObj.put("graceDayEnabled", settings.graceDayEnabled)
+            settingsObj.put("remindersEnabled", settings.remindersEnabled)
+            settingsObj.put("reminderHour", settings.reminderHour)
+            settingsObj.put("reminderMinute", settings.reminderMinute)
+            settingsObj.put("reverseFlashcardsEnabled", settings.reverseFlashcardsEnabled)
+            settingsObj.put("profileName", settings.profileName)
+            settingsObj.put("advancedSettingsUnlocked", settings.advancedSettingsUnlocked)
+            settingsObj.put("advancedAnalyticsEnabled", settings.advancedAnalyticsEnabled)
+            root.put("settings", settingsObj)
+        }
+
         return root.toString(2)
     }
 
@@ -563,19 +669,29 @@ Here is my study material:
         folders: List<Folder>,
         childrenByParent: Map<Long?, List<Folder>>,
         cardsByFolder: Map<Long?, List<Flashcard>>,
-        depth: Int
+        depth: Int,
+        includeProgress: Boolean
     ): JSONArray {
         val array = JSONArray()
         if (depth >= MAX_FOLDER_DEPTH) return array
         for (folder in folders.sortedBy { it.createdAt }) {
             val obj = JSONObject()
             obj.put("name", folder.name)
-            obj.put("cards", encodeCardsArray(cardsByFolder[folder.id].orEmpty()))
+            obj.put(
+                "cards",
+                encodeCardsArray(cardsByFolder[folder.id].orEmpty(), includeProgress = includeProgress)
+            )
             val subfolders = childrenByParent[folder.id].orEmpty()
             if (subfolders.isNotEmpty()) {
                 obj.put(
                     "folders",
-                    encodeFoldersArray(subfolders, childrenByParent, cardsByFolder, depth + 1)
+                    encodeFoldersArray(
+                        subfolders,
+                        childrenByParent,
+                        cardsByFolder,
+                        depth + 1,
+                        includeProgress = includeProgress
+                    )
                 )
             }
             array.put(obj)
@@ -583,7 +699,10 @@ Here is my study material:
         return array
     }
 
-    private fun encodeCardsArray(cards: List<Flashcard>): JSONArray {
+    private fun encodeCardsArray(
+        cards: List<Flashcard>,
+        includeProgress: Boolean = true
+    ): JSONArray {
         val cardsArray = JSONArray()
         for (card in cards) {
             val cardObj = JSONObject()
@@ -603,16 +722,18 @@ Here is my study material:
             if (!cleanHint.isNullOrEmpty()) {
                 cardObj.put("hint", cleanHint)
             }
-            cardObj.put("status", card.cardStatus.value)
-            cardObj.put("reviewCount", card.reviewCount)
-            if (card.lastReviewedAt != null) {
-                cardObj.put("lastReviewedAt", card.lastReviewedAt)
+            if (includeProgress) {
+                cardObj.put("status", card.cardStatus.value)
+                cardObj.put("reviewCount", card.reviewCount)
+                if (card.lastReviewedAt != null) {
+                    cardObj.put("lastReviewedAt", card.lastReviewedAt)
+                }
+                cardObj.put("easeFactor", card.easeFactor.toDouble())
+                cardObj.put("intervalDays", card.intervalDays)
+                cardObj.put("repetitions", card.repetitions)
+                cardObj.put("nextReviewAt", card.nextReviewAt)
+                cardObj.put("lapseCount", card.lapseCount)
             }
-            cardObj.put("easeFactor", card.easeFactor.toDouble())
-            cardObj.put("intervalDays", card.intervalDays)
-            cardObj.put("repetitions", card.repetitions)
-            cardObj.put("nextReviewAt", card.nextReviewAt)
-            cardObj.put("lapseCount", card.lapseCount)
             cardObj.put("isFavorite", card.isFavorite)
             cardsArray.put(cardObj)
         }
@@ -649,93 +770,134 @@ Here is my study material:
             return BackupParseResult.Error("Unsupported \"version\": $version. FlipDeck currently supports \"version\": 1.")
         }
 
-        if (!root.has("labels")) {
+        val hasSettings = root.has("settings") && !root.isNull("settings")
+        val parsedSettings: BackupSettings? = if (hasSettings) {
+            val settingsObj = root.optJSONObject("settings")
+                ?: return BackupParseResult.Error("Field \"settings\" must be a JSON object {...}.")
+            parseSettingsObject(settingsObj, warnings)
+        } else {
+            null
+        }
+
+        if (!root.has("labels") && parsedSettings == null) {
             return BackupParseResult.Error("Missing required array \"labels\" at root. (Note: use \"labels\", not \"decks\".)")
         }
-        val labelsArray = root.optJSONArray("labels")
-            ?: return BackupParseResult.Error("Field \"labels\" must be a JSON array [...].")
 
         val parsedLabels = mutableListOf<BackupLabel>()
-        for (i in 0 until labelsArray.length()) {
-            val labelObj = labelsArray.optJSONObject(i)
-                ?: return BackupParseResult.Error("Label at labels[$i] must be a JSON object {...}.")
+        if (root.has("labels") && !root.isNull("labels")) {
+            val labelsArray = root.optJSONArray("labels")
+                ?: return BackupParseResult.Error("Field \"labels\" must be a JSON array [...].")
 
-            val labelName = labelObj.optStringStrict("name")?.trim()
-            if (labelName.isNullOrEmpty()) {
-                return BackupParseResult.Error(
-                    "Label at labels[$i] is missing a non-empty string \"name\" field."
-                )
-            }
+            for (i in 0 until labelsArray.length()) {
+                val labelObj = labelsArray.optJSONObject(i)
+                    ?: return BackupParseResult.Error("Label at labels[$i] must be a JSON object {...}.")
 
-            collectUnknownKeys(labelObj, LABEL_KEYS, "label \"$labelName\"", warnings)
-
-            val colorResult = parseOptionalString(labelObj, "color")
-            if (!colorResult.valid) {
-                return BackupParseResult.Error("Invalid \"color\" in label \"$labelName\". Expected a string key.")
-            }
-            val resolvedColor = colorResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-                if (!LabelStyleDefaults.isKnownColorKey(raw)) {
-                    warnings.add("Unknown color \"$raw\" on label \"$labelName\" will default to teal.")
+                val labelName = labelObj.optStringStrict("name")?.trim()
+                if (labelName.isNullOrEmpty()) {
+                    return BackupParseResult.Error(
+                        "Label at labels[$i] is missing a non-empty string \"name\" field."
+                    )
                 }
-                LabelStyleDefaults.normalizeColorKey(raw)
-            }
 
-            val iconResult = parseOptionalString(labelObj, "icon")
-            if (!iconResult.valid) {
-                return BackupParseResult.Error("Invalid \"icon\" in label \"$labelName\". Expected a string key.")
-            }
-            val resolvedIcon = iconResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-                if (!LabelStyleDefaults.isKnownIconKey(raw)) {
-                    warnings.add("Unknown icon \"$raw\" on label \"$labelName\" will default to menu_book.")
+                collectUnknownKeys(labelObj, LABEL_KEYS, "label \"$labelName\"", warnings)
+
+                val colorResult = parseOptionalString(labelObj, "color")
+                if (!colorResult.valid) {
+                    return BackupParseResult.Error("Invalid \"color\" in label \"$labelName\". Expected a string key.")
                 }
-                LabelStyleDefaults.normalizeIconKey(raw)
-            }
+                val resolvedColor = colorResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    if (!LabelStyleDefaults.isKnownColorKey(raw)) {
+                        warnings.add("Unknown color \"$raw\" on label \"$labelName\" will default to teal.")
+                    }
+                    LabelStyleDefaults.normalizeColorKey(raw)
+                }
 
-            if (!labelObj.has("cards") && !labelObj.has("folders")) {
-                return BackupParseResult.Error(
-                    "Label \"$labelName\" is missing the \"cards\" (or \"folders\") array."
+                val iconResult = parseOptionalString(labelObj, "icon")
+                if (!iconResult.valid) {
+                    return BackupParseResult.Error("Invalid \"icon\" in label \"$labelName\". Expected a string key.")
+                }
+                val resolvedIcon = iconResult.value?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    if (!LabelStyleDefaults.isKnownIconKey(raw)) {
+                        warnings.add("Unknown icon \"$raw\" on label \"$labelName\" will default to menu_book.")
+                    }
+                    LabelStyleDefaults.normalizeIconKey(raw)
+                }
+
+                if (!labelObj.has("cards") && !labelObj.has("folders")) {
+                    return BackupParseResult.Error(
+                        "Label \"$labelName\" is missing the \"cards\" (or \"folders\") array."
+                    )
+                }
+
+                val cardsResult = if (labelObj.has("cards") && !labelObj.isNull("cards")) {
+                    val cardsArray = labelObj.optJSONArray("cards")
+                        ?: return BackupParseResult.Error("Field \"cards\" in label \"$labelName\" must be a JSON array [...].")
+                    parseCardsArray(cardsArray, "deck \"$labelName\"", warnings)
+                } else {
+                    CardsParseResult.Success(emptyList())
+                }
+                if (cardsResult is CardsParseResult.Error) {
+                    return BackupParseResult.Error(cardsResult.message)
+                }
+
+                val foldersResult = if (labelObj.has("folders") && !labelObj.isNull("folders")) {
+                    val foldersArray = labelObj.optJSONArray("folders")
+                        ?: return BackupParseResult.Error("Field \"folders\" in label \"$labelName\" must be a JSON array [...].")
+                    parseFoldersArray(foldersArray, "label \"$labelName\"", depth = 1, warnings = warnings)
+                } else {
+                    FoldersParseResult.Success(emptyList())
+                }
+                if (foldersResult is FoldersParseResult.Error) {
+                    return BackupParseResult.Error(foldersResult.message)
+                }
+
+                parsedLabels.add(
+                    BackupLabel(
+                        name = labelName,
+                        cards = (cardsResult as CardsParseResult.Success).cards,
+                        color = resolvedColor,
+                        icon = resolvedIcon,
+                        folders = (foldersResult as FoldersParseResult.Success).folders
+                    )
                 )
             }
-
-            val cardsResult = if (labelObj.has("cards") && !labelObj.isNull("cards")) {
-                val cardsArray = labelObj.optJSONArray("cards")
-                    ?: return BackupParseResult.Error("Field \"cards\" in label \"$labelName\" must be a JSON array [...].")
-                parseCardsArray(cardsArray, "deck \"$labelName\"", warnings)
-            } else {
-                CardsParseResult.Success(emptyList())
-            }
-            if (cardsResult is CardsParseResult.Error) {
-                return BackupParseResult.Error(cardsResult.message)
-            }
-
-            val foldersResult = if (labelObj.has("folders") && !labelObj.isNull("folders")) {
-                val foldersArray = labelObj.optJSONArray("folders")
-                    ?: return BackupParseResult.Error("Field \"folders\" in label \"$labelName\" must be a JSON array [...].")
-                parseFoldersArray(foldersArray, "label \"$labelName\"", depth = 1, warnings = warnings)
-            } else {
-                FoldersParseResult.Success(emptyList())
-            }
-            if (foldersResult is FoldersParseResult.Error) {
-                return BackupParseResult.Error(foldersResult.message)
-            }
-
-            parsedLabels.add(
-                BackupLabel(
-                    name = labelName,
-                    cards = (cardsResult as CardsParseResult.Success).cards,
-                    color = resolvedColor,
-                    icon = resolvedIcon,
-                    folders = (foldersResult as FoldersParseResult.Success).folders
-                )
-            )
         }
 
         return BackupParseResult.Success(
             BackupPayload(
                 version = SUPPORTED_VERSION,
                 labels = parsedLabels,
-                warnings = warnings
+                warnings = warnings,
+                settings = parsedSettings
             )
+        )
+    }
+
+    private fun parseSettingsObject(
+        obj: JSONObject,
+        warnings: MutableList<String>
+    ): BackupSettings {
+        collectUnknownKeys(obj, SETTINGS_KEYS, "settings", warnings)
+        return BackupSettings(
+            themeMode = ThemeMode.fromKey(obj.optStringStrict("themeMode")),
+            amoledBlackEnabled = parseOptionalBoolean(obj, "amoledBlackEnabled") ?: false,
+            curatedThemeKey = obj.optStringStrict("curatedThemeKey").orEmpty(),
+            shuffleEnabled = parseOptionalBoolean(obj, "shuffleEnabled") ?: false,
+            cardsPerSession = (parseOptionalNonNegInt(obj, "cardsPerSession", 20) ?: 20).coerceAtLeast(0),
+            dailyGoal = (parseOptionalNonNegInt(obj, "dailyGoal", 10) ?: 10).coerceAtLeast(1),
+            weeklyGoal = (parseOptionalNonNegInt(obj, "weeklyGoal", 50) ?: 50).coerceAtLeast(5),
+            graceDayEnabled = if (obj.has("graceDayEnabled") && !obj.isNull("graceDayEnabled")) {
+                parseOptionalBoolean(obj, "graceDayEnabled") ?: true
+            } else {
+                true
+            },
+            remindersEnabled = parseOptionalBoolean(obj, "remindersEnabled") ?: false,
+            reminderHour = (parseOptionalNonNegInt(obj, "reminderHour", 19) ?: 19).coerceIn(0, 23),
+            reminderMinute = (parseOptionalNonNegInt(obj, "reminderMinute", 0) ?: 0).coerceIn(0, 59),
+            reverseFlashcardsEnabled = parseOptionalBoolean(obj, "reverseFlashcardsEnabled") ?: false,
+            profileName = obj.optStringStrict("profileName").orEmpty(),
+            advancedSettingsUnlocked = parseOptionalBoolean(obj, "advancedSettingsUnlocked") ?: false,
+            advancedAnalyticsEnabled = parseOptionalBoolean(obj, "advancedAnalyticsEnabled") ?: false
         )
     }
 

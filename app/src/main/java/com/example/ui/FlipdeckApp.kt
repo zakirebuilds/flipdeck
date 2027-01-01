@@ -577,6 +577,7 @@ fun FlipdeckApp(
                     onOpenGuide = { showGuideOverlay = true },
                     onResetAllProgress = { viewModel.resetAllProgress() },
                     onDeleteAllData = { viewModel.deleteAllData() },
+                    onOpenThemes = { currentScreen = AppScreen.Themes(returnTo = screen) },
                     onBack = { currentScreen = screen.returnTo }
                 )
             }
