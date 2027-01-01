@@ -1,8 +1,11 @@
 package com.example.data
 
+import kotlin.math.roundToInt
+
 /**
  * Pure-Kotlin catalog of label colors and study/general icon keys.
- * Shared across Room entities, JSON import/export, offline AI prompts, and Compose UI.
+ * Supports curated preset colors and custom #RRGGBB hex colors.
+ * Shared across Room entities, JSON import/export, and Compose UI.
  */
 data class LabelColorOption(
     val key: String,
@@ -20,6 +23,8 @@ data class LabelIconOption(
 object LabelStyleDefaults {
     const val DEFAULT_COLOR_KEY = "teal"
     const val DEFAULT_ICON_KEY = "menu_book"
+
+    private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
 
     val COLORS: List<LabelColorOption> = listOf(
         LabelColorOption("teal", "Teal", 0xFF0E7C76, 0xFF56CFC6),
@@ -39,7 +44,7 @@ object LabelStyleDefaults {
     )
 
     val ICONS: List<LabelIconOption> = listOf(
-        // Study & Academics
+        // Study & Academics (20)
         LabelIconOption("menu_book", "Reading", "Study"),
         LabelIconOption("school", "School", "Study"),
         LabelIconOption("account_balance", "History", "Study"),
@@ -52,7 +57,15 @@ object LabelStyleDefaults {
         LabelIconOption("history_edu", "Essays", "Study"),
         LabelIconOption("library_books", "Library", "Study"),
         LabelIconOption("assignment", "Exams", "Study"),
-        // Science & Tech
+        LabelIconOption("bookmark", "Bookmarks", "Study"),
+        LabelIconOption("fact_check", "Checklist", "Study"),
+        LabelIconOption("spellcheck", "Grammar", "Study"),
+        LabelIconOption("abc", "Vocabulary", "Study"),
+        LabelIconOption("functions", "Calculus", "Study"),
+        LabelIconOption("draw", "Writing", "Study"),
+        LabelIconOption("co_present", "Lectures", "Study"),
+        LabelIconOption("hourglass_top", "Deadlines", "Study"),
+        // Science & Tech (24)
         LabelIconOption("science", "Science", "STEM"),
         LabelIconOption("biotech", "Biology", "STEM"),
         LabelIconOption("code", "Coding", "STEM"),
@@ -65,33 +78,96 @@ object LabelStyleDefaults {
         LabelIconOption("public", "Geography", "STEM"),
         LabelIconOption("eco", "Ecology", "STEM"),
         LabelIconOption("bolt", "Physics", "STEM"),
-        // Arts, Society & Business
-        LabelIconOption("palette", "Art", "Arts & Society"),
-        LabelIconOption("music_note", "Music", "Arts & Society"),
-        LabelIconOption("gavel", "Law", "Arts & Society"),
-        LabelIconOption("business_center", "Business", "Arts & Society"),
-        LabelIconOption("trending_up", "Economics", "Arts & Society"),
-        LabelIconOption("savings", "Finance", "Arts & Society"),
-        LabelIconOption("theater_comedy", "Drama", "Arts & Society"),
-        LabelIconOption("camera_alt", "Photography", "Arts & Society"),
-        LabelIconOption("movie", "Film", "Arts & Society"),
-        LabelIconOption("forum", "Debate", "Arts & Society"),
-        // General & Lifestyle
+        LabelIconOption("vaccines", "Chemistry", "STEM"),
+        LabelIconOption("data_object", "Data", "STEM"),
+        LabelIconOption("hub", "Networks", "STEM"),
+        LabelIconOption("satellite_alt", "Astronomy", "STEM"),
+        LabelIconOption("insights", "Statistics", "STEM"),
+        LabelIconOption("smart_toy", "Robotics", "STEM"),
+        LabelIconOption("storage", "Databases", "STEM"),
+        LabelIconOption("security", "Security", "STEM"),
+        LabelIconOption("cloud", "Cloud", "STEM"),
+        LabelIconOption("electric_bolt", "Circuits", "STEM"),
+        LabelIconOption("bug_report", "Testing", "STEM"),
+        LabelIconOption("sensors", "Signals", "STEM"),
+        // Arts & Media (16)
+        LabelIconOption("palette", "Art", "Arts & Media"),
+        LabelIconOption("brush", "Painting", "Arts & Media"),
+        LabelIconOption("color_lens", "Design", "Arts & Media"),
+        LabelIconOption("music_note", "Music", "Arts & Media"),
+        LabelIconOption("piano", "Piano", "Arts & Media"),
+        LabelIconOption("headphones", "Audio", "Arts & Media"),
+        LabelIconOption("graphic_eq", "Sound", "Arts & Media"),
+        LabelIconOption("mic", "Speaking", "Arts & Media"),
+        LabelIconOption("podcasts", "Podcasts", "Arts & Media"),
+        LabelIconOption("theater_comedy", "Drama", "Arts & Media"),
+        LabelIconOption("camera_alt", "Photography", "Arts & Media"),
+        LabelIconOption("movie", "Film", "Arts & Media"),
+        LabelIconOption("collections", "Gallery", "Arts & Media"),
+        LabelIconOption("newspaper", "Journalism", "Arts & Media"),
+        LabelIconOption("forum", "Debate", "Arts & Media"),
+        LabelIconOption("sports_esports", "Games", "Arts & Media"),
+        // Society & Work (14)
+        LabelIconOption("gavel", "Law", "Society & Work"),
+        LabelIconOption("balance", "Justice", "Society & Work"),
+        LabelIconOption("business_center", "Business", "Society & Work"),
+        LabelIconOption("work", "Career", "Society & Work"),
+        LabelIconOption("trending_up", "Economics", "Society & Work"),
+        LabelIconOption("savings", "Finance", "Society & Work"),
+        LabelIconOption("account_balance_wallet", "Budget", "Society & Work"),
+        LabelIconOption("storefront", "Commerce", "Society & Work"),
+        LabelIconOption("groups", "People", "Society & Work"),
+        LabelIconOption("handshake", "Diplomacy", "Society & Work"),
+        LabelIconOption("badge", "Civics", "Society & Work"),
+        LabelIconOption("policy", "Policy", "Society & Work"),
+        LabelIconOption("apartment", "Urbanism", "Society & Work"),
+        LabelIconOption("map", "Maps", "Society & Work"),
+        // Health & Life (14)
+        LabelIconOption("fitness_center", "Fitness", "Health & Life"),
+        LabelIconOption("restaurant", "Cooking", "Health & Life"),
+        LabelIconOption("local_cafe", "Coffee", "Health & Life"),
+        LabelIconOption("healing", "Health", "Health & Life"),
+        LabelIconOption("spa", "Wellness", "Health & Life"),
+        LabelIconOption("self_improvement", "Mindfulness", "Health & Life"),
+        LabelIconOption("bedtime", "Sleep", "Health & Life"),
+        LabelIconOption("favorite", "Heart", "Health & Life"),
+        LabelIconOption("pets", "Animals", "Health & Life"),
+        LabelIconOption("yard", "Botany", "Health & Life"),
+        LabelIconOption("water_drop", "Hydration", "Health & Life"),
+        LabelIconOption("directions_car", "Driving", "Health & Life"),
+        LabelIconOption("directions_bike", "Cycling", "Health & Life"),
+        LabelIconOption("hiking", "Outdoors", "Health & Life"),
+        // General (20)
         LabelIconOption("lightbulb", "Ideas", "General"),
-        LabelIconOption("auto_awesome", "Favorites", "General"),
+        LabelIconOption("auto_awesome", "Spark", "General"),
         LabelIconOption("star", "Star", "General"),
+        LabelIconOption("diamond", "Gem", "General"),
         LabelIconOption("emoji_events", "Goals", "General"),
         LabelIconOption("flag", "Milestones", "General"),
         LabelIconOption("explore", "Travel", "General"),
-        LabelIconOption("fitness_center", "Fitness", "General"),
-        LabelIconOption("restaurant", "Cooking", "General"),
+        LabelIconOption("flight", "Aviation", "General"),
+        LabelIconOption("navigation", "Navigation", "General"),
+        LabelIconOption("sports_soccer", "Sports", "General"),
         LabelIconOption("extension", "Puzzles", "General"),
         LabelIconOption("timer", "Speed", "General"),
         LabelIconOption("rocket_launch", "Projects", "General"),
-        LabelIconOption("workspace_premium", "Mastery", "General")
+        LabelIconOption("workspace_premium", "Mastery", "General"),
+        LabelIconOption("whatshot", "Focus", "General"),
+        LabelIconOption("key", "Keys", "General"),
+        LabelIconOption("lock", "Private", "General"),
+        LabelIconOption("wb_sunny", "Day", "General"),
+        LabelIconOption("nights_stay", "Night", "General"),
+        LabelIconOption("layers", "Stacks", "General")
     )
 
-    val ICON_CATEGORIES: List<String> = listOf("Study", "STEM", "Arts & Society", "General")
+    val ICON_CATEGORIES: List<String> = listOf(
+        "Study",
+        "STEM",
+        "Arts & Media",
+        "Society & Work",
+        "Health & Life",
+        "General"
+    )
 
     private val colorMap = COLORS.associateBy { it.key }
     private val iconMap = ICONS.associateBy { it.key }
@@ -99,9 +175,35 @@ object LabelStyleDefaults {
     val COLOR_KEYS: List<String> = COLORS.map { it.key }
     val ICON_KEYS: List<String> = ICONS.map { it.key }
 
+    fun normalizeHexColorOrNull(raw: String?): String? {
+        val cleaned = raw?.trim()?.uppercase() ?: return null
+        val withHash = if (cleaned.startsWith("#")) cleaned else "#$cleaned"
+        return if (HEX_COLOR_REGEX.matches(withHash)) withHash else null
+    }
+
+    fun isCustomColorKey(raw: String?): Boolean {
+        val cleaned = raw?.trim() ?: return false
+        return HEX_COLOR_REGEX.matches(cleaned)
+    }
+
+    fun hexToArgbOrNull(raw: String?): Long? {
+        val normalized = normalizeHexColorOrNull(raw) ?: return null
+        val rgb = normalized.removePrefix("#").toLongOrNull(16) ?: return null
+        return 0xFF000000L or rgb
+    }
+
+    fun argbToHex(argb: Long): String {
+        val rgb = argb and 0xFFFFFFL
+        return "#%06X".format(rgb)
+    }
+
     fun normalizeColorKey(raw: String?): String {
-        val cleaned = raw?.trim()?.lowercase()?.replace(' ', '_') ?: return DEFAULT_COLOR_KEY
-        return if (colorMap.containsKey(cleaned)) cleaned else DEFAULT_COLOR_KEY
+        val trimmed = raw?.trim() ?: return DEFAULT_COLOR_KEY
+        val lowered = trimmed.lowercase().replace(' ', '_')
+        if (colorMap.containsKey(lowered)) return lowered
+        val hex = normalizeHexColorOrNull(trimmed)
+        if (hex != null) return hex
+        return DEFAULT_COLOR_KEY
     }
 
     fun normalizeIconKey(raw: String?): String {
@@ -110,8 +212,10 @@ object LabelStyleDefaults {
     }
 
     fun isKnownColorKey(raw: String?): Boolean {
-        val cleaned = raw?.trim()?.lowercase()?.replace(' ', '_') ?: return false
-        return colorMap.containsKey(cleaned)
+        val trimmed = raw?.trim() ?: return false
+        val lowered = trimmed.lowercase().replace(' ', '_')
+        if (colorMap.containsKey(lowered)) return true
+        return HEX_COLOR_REGEX.matches(trimmed)
     }
 
     fun isKnownIconKey(raw: String?): Boolean {
@@ -120,10 +224,32 @@ object LabelStyleDefaults {
     }
 
     fun colorOption(key: String?): LabelColorOption {
-        return colorMap[normalizeColorKey(key)] ?: COLORS.first()
+        val normalized = normalizeColorKey(key)
+        colorMap[normalized]?.let { return it }
+        val argb = hexToArgbOrNull(normalized) ?: return COLORS.first()
+        val darkArgb = brightenForDarkSurfaceIfNeeded(argb)
+        return LabelColorOption(
+            key = normalized,
+            displayName = normalized,
+            hex = argb,
+            darkHex = darkArgb
+        )
     }
 
     fun iconOption(key: String?): LabelIconOption {
         return iconMap[normalizeIconKey(key)] ?: ICONS.first()
+    }
+
+    private fun brightenForDarkSurfaceIfNeeded(argb: Long): Long {
+        val r = ((argb shr 16) and 0xFFL).toInt()
+        val g = ((argb shr 8) and 0xFFL).toInt()
+        val b = (argb and 0xFFL).toInt()
+        val luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        if (luma >= 0.25) return argb
+        val factor = 0.45
+        val nr = (r + (255 - r) * factor).roundToInt().coerceIn(0, 255)
+        val ng = (g + (255 - g) * factor).roundToInt().coerceIn(0, 255)
+        val nb = (b + (255 - b) * factor).roundToInt().coerceIn(0, 255)
+        return 0xFF000000L or (nr.toLong() shl 16) or (ng.toLong() shl 8) or nb.toLong()
     }
 }

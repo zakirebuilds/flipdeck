@@ -19,6 +19,7 @@ import com.example.data.FlashcardWithLabel
 import com.example.data.BackupFolder
 import com.example.data.BackupLabel
 import com.example.data.BackupCard
+import com.example.data.ExportScope
 import com.example.data.Folder
 import com.example.data.ImportSummary
 import com.example.data.Label
@@ -87,8 +88,12 @@ data class StudyUiState(
 }
 
 sealed interface BackupFeedback {
-    data class ImportSucceeded(val summary: ImportSummary) : BackupFeedback
-    data class ExportSucceeded(val labelCount: Int, val cardCount: Int) : BackupFeedback
+    data class ImportSucceeded(val summary: ImportSummary, val settingsApplied: Boolean = false) : BackupFeedback
+    data class ExportSucceeded(
+        val labelCount: Int,
+        val cardCount: Int,
+        val scope: ExportScope = ExportScope.ALL
+    ) : BackupFeedback
     data class Error(val message: String) : BackupFeedback
     data class Info(val message: String) : BackupFeedback
 }
@@ -533,6 +538,18 @@ class FlashcardViewModel(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
+    fun setAccentColorKey(key: String) {
+        viewModelScope.launch { settingsRepository.setAccentColorKey(key) }
+    }
+
+    fun setSurfaceStyleKey(key: String) {
+        viewModelScope.launch { settingsRepository.setSurfaceStyleKey(key) }
+    }
+
+    fun setCuratedThemeKey(key: String) {
+        viewModelScope.launch { settingsRepository.setCuratedThemeKey(key) }
+    }
+
     fun setShuffleEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShuffleEnabled(enabled) }
     }
@@ -905,12 +922,18 @@ class FlashcardViewModel(
     }
 
     // Backup import / export
-    suspend fun buildExportJson(): String = repository.exportBackupJson()
+    suspend fun buildExportJson(scope: ExportScope = ExportScope.ALL): String =
+        repository.exportBackupJson(scope = scope, currentSettings = settings.value)
 
-    fun onExportFinished(labelCount: Int, cardCount: Int) {
+    fun onExportFinished(
+        labelCount: Int,
+        cardCount: Int,
+        scope: ExportScope = ExportScope.ALL
+    ) {
         _feedback.value = BackupFeedback.ExportSucceeded(
             labelCount = labelCount,
-            cardCount = cardCount
+            cardCount = cardCount,
+            scope = scope
         )
     }
 
@@ -953,24 +976,49 @@ class FlashcardViewModel(
         _importPreview.value = null
         viewModelScope.launch {
             try {
-                val summary = when (targetMode) {
-                    is ImportTargetMode.MatchFromFile -> repository.importBackup(
-                        payload = preview.payload,
-                        duplicateMode = duplicateMode
-                    )
-                    is ImportTargetMode.ExistingDeck -> repository.importBackup(
-                        payload = preview.payload,
-                        targetExistingLabelId = targetMode.labelId,
-                        duplicateMode = duplicateMode
-                    )
-                    is ImportTargetMode.SingleNewDeck -> repository.importBackup(
-                        payload = preview.payload,
-                        targetNewDeckName = targetMode.name,
-                        duplicateMode = duplicateMode
-                    )
+                val incomingSettings = preview.payload.settings
+                val summary = if (preview.payload.labels.isEmpty()) {
+                    ImportSummary(labelsCreated = 0, cardsImported = 0, duplicatesSkipped = 0)
+                } else {
+                    when (targetMode) {
+                        is ImportTargetMode.MatchFromFile -> repository.importBackup(
+                            payload = preview.payload,
+                            duplicateMode = duplicateMode
+                        )
+                        is ImportTargetMode.ExistingDeck -> repository.importBackup(
+                            payload = preview.payload,
+                            targetExistingLabelId = targetMode.labelId,
+                            duplicateMode = duplicateMode
+                        )
+                        is ImportTargetMode.SingleNewDeck -> repository.importBackup(
+                            payload = preview.payload,
+                            targetNewDeckName = targetMode.name,
+                            duplicateMode = duplicateMode
+                        )
+                    }
+                }
+                if (incomingSettings != null) {
+                    settingsRepository.setThemeMode(ThemeMode.fromKey(incomingSettings.themeMode))
+                    settingsRepository.setAccentColorKey(incomingSettings.accentColorKey)
+                    settingsRepository.setSurfaceStyleKey(incomingSettings.surfaceStyleKey)
+                    settingsRepository.setCuratedThemeKey(incomingSettings.curatedThemeKey)
+                    settingsRepository.setShuffleEnabled(incomingSettings.shuffleEnabled)
+                    settingsRepository.setCardsPerSession(incomingSettings.cardsPerSession)
+                    settingsRepository.setDailyGoal(incomingSettings.dailyGoal)
+                    settingsRepository.setWeeklyGoal(incomingSettings.weeklyGoal)
+                    settingsRepository.setGraceDayEnabled(incomingSettings.graceDayEnabled)
+                    settingsRepository.setRemindersEnabled(incomingSettings.remindersEnabled)
+                    settingsRepository.setReminderTime(incomingSettings.reminderHour, incomingSettings.reminderMinute)
+                    settingsRepository.setReverseFlashcardsEnabled(incomingSettings.reverseFlashcardsEnabled)
+                    if (incomingSettings.profileName.isNotBlank()) {
+                        settingsRepository.setProfileName(incomingSettings.profileName)
+                    }
                 }
                 onDataChanged()
-                _feedback.value = BackupFeedback.ImportSucceeded(summary)
+                _feedback.value = BackupFeedback.ImportSucceeded(
+                    summary = summary,
+                    settingsApplied = incomingSettings != null
+                )
             } catch (e: Exception) {
                 _feedback.value = BackupFeedback.Error(
                     e.message ?: "Failed to save imported flashcards."

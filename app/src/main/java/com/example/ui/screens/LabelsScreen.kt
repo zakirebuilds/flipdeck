@@ -71,6 +71,8 @@ import com.example.ui.components.LabelEditorDialog
 import com.example.ui.components.MasteryProgressBar
 import com.example.ui.components.SpineDeckCard
 import com.example.ui.theme.LabelStyleUi
+import com.example.ui.theme.LocalSurfaceStyle
+import com.example.ui.theme.SurfaceStyle
 
 private enum class DeckSort(val label: String) {
     RECENT("Recent"),
@@ -117,7 +119,7 @@ fun LabelsScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (LocalSurfaceStyle.current == SurfaceStyle.GLASS) Color.Transparent else MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             if (labels.isNotEmpty()) {

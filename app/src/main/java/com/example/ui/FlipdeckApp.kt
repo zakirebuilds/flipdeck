@@ -56,10 +56,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.BackupJsonCodec
+import com.example.data.ExportScope
 import com.example.reminders.ReminderScheduler
 import com.example.ui.components.AchievementNotificationBanner
 import com.example.ui.components.JsonImportPreviewDialog
 import com.example.ui.screens.AnalyticsSection
+import com.example.ui.screens.BackupSettingsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JsonGuideScreen
 import com.example.ui.screens.LabelDetailScreen
@@ -72,6 +74,10 @@ import com.example.ui.screens.SearchFilter
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudyScreen
+import com.example.ui.screens.ThemesScreen
+import com.example.ui.theme.LocalSurfaceStyle
+import com.example.ui.theme.SurfaceStyle
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +104,8 @@ private sealed interface AppScreen {
     data class Search(val initialFilter: SearchFilter, val returnTo: AppScreen) : AppScreen
     data class Study(val returnTo: AppScreen) : AppScreen
     data class Settings(val returnTo: AppScreen) : AppScreen
+    data class Themes(val returnTo: AppScreen) : AppScreen
+    data class Backup(val returnTo: AppScreen) : AppScreen
     data class JsonGuide(val returnTo: AppScreen) : AppScreen
     data class Analytics(val returnTo: AppScreen) : AppScreen
 }
@@ -124,8 +132,10 @@ fun FlipdeckApp(
 
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home(HomeTab.HOME)) }
     var showGuideOverlay by remember { mutableStateOf(false) }
+    var pendingExportScope by remember { mutableStateOf(ExportScope.ALL) }
 
     val visibleTabs = HomeTab.entries
+    val isGlass = LocalSurfaceStyle.current == SurfaceStyle.GLASS
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -155,17 +165,19 @@ fun FlipdeckApp(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val chosenScope = pendingExportScope
         scope.launch {
             try {
-                val json = viewModel.buildExportJson()
+                val json = viewModel.buildExportJson(chosenScope)
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
                         it.write(json)
                     } ?: error("Output stream unavailable")
                 }
                 viewModel.onExportFinished(
-                    labelCount = labels.size,
-                    cardCount = overallProgress.totalCards
+                    labelCount = if (chosenScope == ExportScope.SETTINGS_ONLY) 0 else labels.size,
+                    cardCount = if (chosenScope == ExportScope.SETTINGS_ONLY) 0 else overallProgress.totalCards,
+                    scope = chosenScope
                 )
             } catch (_: Exception) {
                 viewModel.showError("Could not write the backup file.")
@@ -194,8 +206,9 @@ fun FlipdeckApp(
     val launchImport = {
         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
     }
-    val launchExport = {
-        exportLauncher.launch("flipdeck-backup.json")
+    val launchExportWithScope: (ExportScope) -> Unit = { chosen ->
+        pendingExportScope = chosen
+        exportLauncher.launch(chosen.suggestedFileName)
     }
     val launchDownloadSample = {
         sampleJsonLauncher.launch("flipdeck-sample.json")
@@ -360,7 +373,7 @@ fun FlipdeckApp(
 
                     if (useRail) {
                         Scaffold(
-                            containerColor = MaterialTheme.colorScheme.background,
+                            containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             snackbarHost = { SnackbarHost(snackbarHostState) }
                         ) { innerPadding ->
@@ -379,7 +392,7 @@ fun FlipdeckApp(
                         }
                     } else {
                         Scaffold(
-                            containerColor = MaterialTheme.colorScheme.background,
+                            containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             bottomBar = {
@@ -539,6 +552,7 @@ fun FlipdeckApp(
                     onAdvancedAnalyticsToggle = { viewModel.setAdvancedAnalyticsEnabled(it) },
                     onUnlockAdvancedSettings = { viewModel.setAdvancedSettingsUnlocked(true) },
                     onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onCuratedThemeChange = { theme -> viewModel.setCuratedThemeKey(theme?.key.orEmpty()) },
                     onShuffleChange = { viewModel.setShuffleEnabled(it) },
                     onCardsPerSessionChange = { viewModel.setCardsPerSession(it) },
                     onDailyGoalChange = { viewModel.setDailyGoal(it) },
@@ -567,14 +581,39 @@ fun FlipdeckApp(
                         }
                     },
                     onReverseFlashcardsToggle = { viewModel.setReverseFlashcardsEnabled(it) },
-                    onImportClick = launchImport,
-                    onExportClick = launchExport,
+                    onOpenThemes = {
+                        currentScreen = AppScreen.Themes(returnTo = screen)
+                    },
+                    onOpenBackup = {
+                        currentScreen = AppScreen.Backup(returnTo = screen)
+                    },
                     onOpenAiGuide = {
                         currentScreen = AppScreen.JsonGuide(returnTo = screen)
                     },
                     onOpenGuide = { showGuideOverlay = true },
                     onResetAllProgress = { viewModel.resetAllProgress() },
                     onDeleteAllData = { viewModel.deleteAllData() },
+                    onBack = { currentScreen = screen.returnTo }
+                )
+            }
+
+            is AppScreen.Themes -> {
+                ThemesScreen(
+                    settings = settings,
+                    onThemeModeChange = { viewModel.setThemeMode(it) },
+                    onAccentColorChange = { option -> viewModel.setAccentColorKey(option.key) },
+                    onSurfaceStyleChange = { style -> viewModel.setSurfaceStyleKey(style.key) },
+                    onCuratedThemeChange = { theme -> viewModel.setCuratedThemeKey(theme?.key.orEmpty()) },
+                    onBack = { currentScreen = screen.returnTo }
+                )
+            }
+
+            is AppScreen.Backup -> {
+                BackupSettingsScreen(
+                    deckCount = labels.size,
+                    cardCount = overallProgress.totalCards,
+                    onImportClick = launchImport,
+                    onExportScopeSelected = launchExportWithScope,
                     onBack = { currentScreen = screen.returnTo }
                 )
             }
@@ -685,6 +724,9 @@ private fun FeedbackDialogs(
                             if (feedback.summary.multiAnswerCardsImported > 0) {
                                 append("\nSaved ${feedback.summary.multiAnswerCardsImported} multi-answer card(s).")
                             }
+                            if (feedback.settingsApplied) {
+                                append("\nApplied imported app settings.")
+                            }
                         }
                     )
                 },
@@ -704,13 +746,17 @@ private fun FeedbackDialogs(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.export_complete_title)) },
                 text = {
-                    Text(
-                        stringResource(
+                    val message = when (feedback.scope) {
+                        ExportScope.SETTINGS_ONLY -> "Saved your theme, goals, reminders, and study preferences."
+                        ExportScope.DECKS_ONLY -> "Saved ${feedback.labelCount} deck(s) and ${feedback.cardCount} card(s) without study history."
+                        ExportScope.DECKS_WITH_PROGRESS -> "Saved ${feedback.labelCount} deck(s) and ${feedback.cardCount} card(s) with progress."
+                        ExportScope.ALL -> stringResource(
                             R.string.export_summary,
                             feedback.labelCount,
                             feedback.cardCount
-                        )
-                    )
+                        ) + "\nIncludes app settings."
+                    }
+                    Text(message)
                 },
                 confirmButton = {
                     Button(

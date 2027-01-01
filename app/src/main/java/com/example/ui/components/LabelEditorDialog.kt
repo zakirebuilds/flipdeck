@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +24,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,11 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,8 +61,8 @@ import com.example.data.LabelStyleDefaults
 import com.example.ui.theme.LabelStyleUi
 
 /**
- * Dialog for creating or editing a Label with name, color palette swatch,
- * and a wide categorized picker of study and general icons.
+ * Dialog for creating or editing a Label (deck) with name, preset color swatches,
+ * a custom color picker, and a searchable categorized picker of icons.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,13 +79,39 @@ fun LabelEditorDialog(
     var selectedColorKey by remember { mutableStateOf(LabelStyleDefaults.normalizeColorKey(initialColorKey)) }
     var selectedIconKey by remember { mutableStateOf(LabelStyleDefaults.normalizeIconKey(initialIconKey)) }
     var selectedCategory by remember { mutableStateOf("All") }
+    var iconQuery by remember { mutableStateOf("") }
+    var showColorPicker by remember { mutableStateOf(false) }
 
     val previewColor = LabelStyleUi.resolveColor(selectedColorKey)
+    val previewIconTint = LabelStyleUi.contrastIconTint(previewColor)
     val previewIcon = LabelStyleUi.resolveIcon(selectedIconKey)
+    val isCustomColor = LabelStyleDefaults.isCustomColorKey(selectedColorKey)
+
     val categories = remember { listOf("All") + LabelStyleDefaults.ICON_CATEGORIES }
-    val visibleIcons = remember(selectedCategory) {
-        if (selectedCategory == "All") LabelStyleDefaults.ICONS
-        else LabelStyleDefaults.ICONS.filter { it.category == selectedCategory }
+    val visibleIcons = remember(selectedCategory, iconQuery) {
+        val trimmedQuery = iconQuery.trim().lowercase()
+        LabelStyleDefaults.ICONS.filter { option ->
+            val matchesCategory = selectedCategory == "All" || option.category == selectedCategory
+            val matchesQuery = trimmedQuery.isEmpty() ||
+                option.displayName.lowercase().contains(trimmedQuery) ||
+                option.category.lowercase().contains(trimmedQuery) ||
+                option.key.lowercase().contains(trimmedQuery)
+            matchesCategory && matchesQuery
+        }
+    }
+
+    val colorPickerRing = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color(0xFFFF5F6D),
+                Color(0xFFFFC371),
+                Color(0xFF34D399),
+                Color(0xFF38BDF8),
+                Color(0xFF818CF8),
+                Color(0xFFF472B6),
+                Color(0xFFFF5F6D)
+            )
+        )
     }
 
     AlertDialog(
@@ -88,7 +121,7 @@ fun LabelEditorDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -105,7 +138,7 @@ fun LabelEditorDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(42.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(previewColor),
                             contentAlignment = Alignment.Center
@@ -113,8 +146,8 @@ fun LabelEditorDialog(
                             Icon(
                                 imageVector = previewIcon,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                                tint = previewIconTint,
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -145,19 +178,40 @@ fun LabelEditorDialog(
                         .testTag("label_name_input")
                 )
 
+                // Color presets + custom color picker
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Color",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Color",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (isCustomColor) {
+                            Surface(
+                                shape = CircleShape,
+                                color = previewColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = selectedColorKey,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         LabelStyleDefaults.COLORS.forEach { option ->
                             val swatchColor = LabelStyleUi.resolveColor(option.key)
                             val isSelected = selectedColorKey == option.key
+                            val checkTint = LabelStyleUi.contrastIconTint(swatchColor)
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -193,66 +247,175 @@ fun LabelEditorDialog(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = checkTint,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
                             }
                         }
+
+                        // Custom color picker trigger
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClick = { showColorPicker = true }
+                                )
+                                .semantics {
+                                    contentDescription = if (isCustomColor) {
+                                        "Edit custom color $selectedColorKey"
+                                    } else {
+                                        "Open custom color picker"
+                                    }
+                                }
+                                .testTag("label_color_custom_picker"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isCustomColor) previewColor else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .border(
+                                        width = if (isCustomColor) 2.5.dp else 2.dp,
+                                        brush = if (isCustomColor) {
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    MaterialTheme.colorScheme.onSurface,
+                                                    MaterialTheme.colorScheme.onSurface
+                                                )
+                                            )
+                                        } else {
+                                            colorPickerRing
+                                        },
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isCustomColor) Icons.Rounded.Check else Icons.Rounded.Colorize,
+                                    contentDescription = null,
+                                    tint = if (isCustomColor) previewIconTint else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
+                // Required Icon Picker with Search & Categories
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Icon",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Icon (required)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${visibleIcons.size} icons",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = iconQuery,
+                        onValueChange = { iconQuery = it },
+                        placeholder = { Text("Search icons...") },
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = if (iconQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { iconQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear icon search",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("label_icon_search_input")
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         categories.forEach { category ->
                             FilterChip(
                                 selected = selectedCategory == category,
                                 onClick = { selectedCategory = category },
                                 label = { Text(category) },
-                                modifier = Modifier.testTag("label_icon_category_${category.lowercase().replace(" ", "_")}")
+                                modifier = Modifier.testTag(
+                                    "label_icon_category_${category.lowercase().replace(" ", "_").replace("&", "and")}"
+                                )
                             )
                         }
                     }
+
                     Spacer(modifier = Modifier.height(2.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        visibleIcons.forEach { option ->
-                            val isSelected = selectedIconKey == option.key
-                            val vector = LabelStyleUi.resolveIcon(option.key)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) previewColor.copy(alpha = 0.2f)
-                                else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-                                border = if (isSelected) BorderStroke(1.5.dp, previewColor) else null,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(
-                                        role = Role.RadioButton,
-                                        onClick = { selectedIconKey = option.key }
-                                    )
-                                    .semantics { contentDescription = "${option.displayName} icon" }
-                                    .testTag("label_icon_${option.key}")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = vector,
-                                        contentDescription = null,
-                                        tint = if (isSelected) previewColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+
+                    if (visibleIcons.isEmpty()) {
+                        Text(
+                            text = "No icons match \"$iconQuery\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            visibleIcons.forEach { option ->
+                                val isSelected = selectedIconKey == option.key
+                                val vector = LabelStyleUi.resolveIcon(option.key)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) previewColor.copy(alpha = 0.2f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
+                                    border = if (isSelected) BorderStroke(1.5.dp, previewColor) else null,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(
+                                            role = Role.RadioButton,
+                                            onClick = { selectedIconKey = option.key }
+                                        )
+                                        .semantics { contentDescription = "${option.displayName} icon" }
+                                        .testTag("label_icon_${option.key}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = vector,
+                                            contentDescription = null,
+                                            tint = if (isSelected) previewColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -262,8 +425,12 @@ fun LabelEditorDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name.trim(), selectedColorKey, selectedIconKey) },
-                enabled = name.trim().isNotEmpty(),
+                onClick = {
+                    val safeIcon = LabelStyleDefaults.normalizeIconKey(selectedIconKey)
+                    val safeColor = LabelStyleDefaults.normalizeColorKey(selectedColorKey)
+                    onConfirm(name.trim(), safeColor, safeIcon)
+                },
+                enabled = name.trim().isNotEmpty() && selectedIconKey.isNotBlank(),
                 modifier = Modifier.testTag("label_editor_confirm_button")
             ) {
                 Text(confirmLabel)
@@ -278,6 +445,19 @@ fun LabelEditorDialog(
             }
         }
     )
+
+    if (showColorPicker) {
+        CustomColorPickerDialog(
+            initialColor = previewColor,
+            previewIconKey = selectedIconKey,
+            previewName = name,
+            onDismiss = { showColorPicker = false },
+            onConfirm = { hex ->
+                selectedColorKey = hex
+                showColorPicker = false
+            }
+        )
+    }
 }
 
 /**

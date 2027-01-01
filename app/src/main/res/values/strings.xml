@@ -217,6 +217,12 @@
     <string name="widget_next_card">Next card</string>
     <string name="widget_due_today_label">due today</string>
     <string name="widget_streak_label">day streak</string>
+    <string name="widget_goal_name">Daily Goal</string>
+    <string name="widget_goal_title">Daily Goal</string>
+    <string name="widget_goal_desc">Tracks today\'s review progress bar and study streak.</string>
+    <string name="widget_summary_name">Library Overview</string>
+    <string name="widget_summary_title">Flipdeck</string>
+    <string name="widget_summary_desc">Shows decks, due cards, mastered cards, and total count.</string>
 
     <!-- Common actions -->
     <string name="save">Save</string>
