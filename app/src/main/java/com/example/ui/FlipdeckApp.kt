@@ -72,6 +72,7 @@ import com.example.ui.screens.SearchFilter
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudyScreen
+import com.example.ui.theme.ThemesScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +99,7 @@ private sealed interface AppScreen {
     data class Search(val initialFilter: SearchFilter, val returnTo: AppScreen) : AppScreen
     data class Study(val returnTo: AppScreen) : AppScreen
     data class Settings(val returnTo: AppScreen) : AppScreen
+    data class Themes(val returnTo: AppScreen) : AppScreen
     data class JsonGuide(val returnTo: AppScreen) : AppScreen
     data class Analytics(val returnTo: AppScreen) : AppScreen
 }
@@ -578,9 +580,6 @@ fun FlipdeckApp(
                     onBack = { currentScreen = screen.returnTo }
                 )
             }
-
-<<<<<<< Updated upstream
-=======
             is AppScreen.Themes -> {
                 ThemesScreen(
                     settings = settings,
@@ -594,17 +593,6 @@ fun FlipdeckApp(
                 )
             }
 
-            is AppScreen.Backup -> {
-                BackupSettingsScreen(
-                    deckCount = labels.size,
-                    cardCount = overallProgress.totalCards,
-                    onImportClick = launchImport,
-                    onExportScopeSelected = launchExportWithScope,
-                    onBack = { currentScreen = screen.returnTo }
-                )
-            }
-
->>>>>>> Stashed changes
             is AppScreen.JsonGuide -> {
                 JsonGuideScreen(
                     onBack = { currentScreen = screen.returnTo },

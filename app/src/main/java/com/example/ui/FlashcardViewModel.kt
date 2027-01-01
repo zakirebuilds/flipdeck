@@ -153,8 +153,8 @@ data class ImportPreviewState(
                     }
                 }
             }
-            for (card in allCardsOf(incomingLabel)) {
-                val frontKey = card.front.trim().lowercase()
+            for ((front) in allCardsOf(incomingLabel)) {
+                val frontKey = front.trim().lowercase()
                 if (!knownSet.add(frontKey)) {
                     duplicates++
                 }
@@ -435,14 +435,6 @@ class FlashcardViewModel(
         }
     }
 
-    fun renameLabel(label: Label, newName: String) {
-        if (newName.isBlank()) return
-        viewModelScope.launch {
-            repository.renameLabel(label, newName)
-            onDataChanged()
-        }
-    }
-
     fun deleteLabel(label: Label) {
         viewModelScope.launch {
             repository.deleteLabel(label)
@@ -500,7 +492,7 @@ class FlashcardViewModel(
         answers: List<String>? = null
     ) {
         val normalizedAnswers = answers?.let { Flashcard.normalizeAnswers(it) }
-        val effectiveBack = if (normalizedAnswers != null) normalizedAnswers.joinToString("\n") else back
+        val effectiveBack = normalizedAnswers?.joinToString("\n") ?: back
         if (front.isBlank() || effectiveBack.isBlank()) return
         viewModelScope.launch {
             repository.updateCard(card, front, back, hint, normalizedAnswers)
@@ -533,8 +525,6 @@ class FlashcardViewModel(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
-<<<<<<< Updated upstream
-=======
     fun setAmoledBlackEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setAmoledBlackEnabled(enabled)
@@ -554,7 +544,6 @@ class FlashcardViewModel(
         }
     }
 
->>>>>>> Stashed changes
     fun setShuffleEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShuffleEnabled(enabled) }
     }
@@ -581,10 +570,6 @@ class FlashcardViewModel(
 
     fun setReminderTime(hour: Int, minute: Int) {
         viewModelScope.launch { settingsRepository.setReminderTime(hour, minute) }
-    }
-
-    fun reopenOnboarding() {
-        viewModelScope.launch { settingsRepository.setOnboardingCompleted(false) }
     }
 
     // Profile & Advanced Settings
@@ -999,10 +984,6 @@ class FlashcardViewModel(
                 )
             }
         }
-    }
-
-    fun importBackupJson(rawJson: String) {
-        prepareImportPreview(rawJson, "Selected JSON file")
     }
 
     class Factory(

@@ -267,12 +267,10 @@ private fun animatedStudyColors(target: StudyColors): StudyColors {
 @Composable
 fun FlipdeckTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    amoledBlack: Boolean = false,
+    curatedTheme: CuratedTheme? = null,
     content: @Composable () -> Unit
 ) {
-<<<<<<< Updated upstream
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val studyColors = if (darkTheme) DarkStudyColors else LightStudyColors
-=======
     val baseScheme = when {
         curatedTheme?.spec != null -> buildCuratedColorScheme(curatedTheme, darkTheme)
         darkTheme -> DarkColorScheme
@@ -294,7 +292,6 @@ fun FlipdeckTheme(
     } else {
         baseStudyColors
     }
->>>>>>> Stashed changes
 
     val smoothScheme = animatedColorScheme(targetScheme)
     val smoothStudyColors = animatedStudyColors(targetStudyColors)

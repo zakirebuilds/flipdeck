@@ -36,6 +36,8 @@ enum class ThemeMode(val key: String) {
  */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val amoledBlackEnabled: Boolean = false,
+    val curatedThemeKey: String = "",
     val shuffleEnabled: Boolean = false,
     val cardsPerSession: Int = 20,
     val dailyGoal: Int = 10,
@@ -83,6 +85,8 @@ class SettingsRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val AMOLED_BLACK_ENABLED = booleanPreferencesKey("amoled_black_enabled")
+        val CURATED_THEME_KEY = stringPreferencesKey("curated_theme_key")
         val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val CARDS_PER_SESSION = intPreferencesKey("cards_per_session")
         val DAILY_GOAL = intPreferencesKey("daily_goal")
@@ -113,6 +117,8 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
             themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
+            amoledBlackEnabled = prefs[Keys.AMOLED_BLACK_ENABLED] ?: false,
+            curatedThemeKey = prefs[Keys.CURATED_THEME_KEY].orEmpty(),
             shuffleEnabled = prefs[Keys.SHUFFLE_ENABLED] ?: false,
             cardsPerSession = prefs[Keys.CARDS_PER_SESSION] ?: 20,
             dailyGoal = prefs[Keys.DAILY_GOAL] ?: 10,
@@ -149,6 +155,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.key }
+    }
+
+    suspend fun setAmoledBlackEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AMOLED_BLACK_ENABLED] = enabled }
+    }
+
+    suspend fun setCuratedThemeKey(key: String) {
+        context.settingsDataStore.edit { it[Keys.CURATED_THEME_KEY] = key }
     }
 
     suspend fun setShuffleEnabled(enabled: Boolean) {
