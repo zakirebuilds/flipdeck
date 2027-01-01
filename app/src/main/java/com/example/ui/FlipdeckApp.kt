@@ -74,10 +74,7 @@ import com.example.ui.screens.SearchFilter
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudyScreen
-import com.example.ui.screens.ThemesScreen
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
-import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.ThemesScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -135,7 +132,6 @@ fun FlipdeckApp(
     var pendingExportScope by remember { mutableStateOf(ExportScope.ALL) }
 
     val visibleTabs = HomeTab.entries
-    val isGlass = LocalSurfaceStyle.current == SurfaceStyle.GLASS
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -373,7 +369,7 @@ fun FlipdeckApp(
 
                     if (useRail) {
                         Scaffold(
-                            containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+                            containerColor = MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             snackbarHost = { SnackbarHost(snackbarHostState) }
                         ) { innerPadding ->
@@ -392,7 +388,7 @@ fun FlipdeckApp(
                         }
                     } else {
                         Scaffold(
-                            containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+                            containerColor = MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             bottomBar = {
@@ -551,8 +547,6 @@ fun FlipdeckApp(
                     settings = settings,
                     onAdvancedAnalyticsToggle = { viewModel.setAdvancedAnalyticsEnabled(it) },
                     onUnlockAdvancedSettings = { viewModel.setAdvancedSettingsUnlocked(true) },
-                    onThemeModeChange = { viewModel.setThemeMode(it) },
-                    onCuratedThemeChange = { theme -> viewModel.setCuratedThemeKey(theme?.key.orEmpty()) },
                     onShuffleChange = { viewModel.setShuffleEnabled(it) },
                     onCardsPerSessionChange = { viewModel.setCardsPerSession(it) },
                     onDailyGoalChange = { viewModel.setDailyGoal(it) },
@@ -601,8 +595,7 @@ fun FlipdeckApp(
                 ThemesScreen(
                     settings = settings,
                     onThemeModeChange = { viewModel.setThemeMode(it) },
-                    onAccentColorChange = { option -> viewModel.setAccentColorKey(option.key) },
-                    onSurfaceStyleChange = { style -> viewModel.setSurfaceStyleKey(style.key) },
+                    onAmoledToggle = { viewModel.setAmoledBlackEnabled(it) },
                     onCuratedThemeChange = { theme -> viewModel.setCuratedThemeKey(theme?.key.orEmpty()) },
                     onBack = { currentScreen = screen.returnTo }
                 )

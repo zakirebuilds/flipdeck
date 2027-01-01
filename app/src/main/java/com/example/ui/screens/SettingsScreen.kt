@@ -87,11 +87,7 @@ import com.example.R
 import com.example.data.AppSettings
 import com.example.data.ThemeMode
 import com.example.ui.components.ConfirmActionDialog
-import com.example.ui.theme.AccentColorOption
 import com.example.ui.theme.CuratedTheme
-import com.example.ui.theme.LocalStudyColors
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -122,8 +118,6 @@ fun SettingsScreen(
     settings: AppSettings,
     onAdvancedAnalyticsToggle: (Boolean) -> Unit,
     onUnlockAdvancedSettings: () -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onCuratedThemeChange: (CuratedTheme?) -> Unit,
     onShuffleChange: (Boolean) -> Unit,
     onCardsPerSessionChange: (Int) -> Unit,
     onDailyGoalChange: (Int) -> Unit,
@@ -214,18 +208,17 @@ fun SettingsScreen(
     }
 
     val activeTab = if (settings.advancedSettingsUnlocked) selectedTab else SettingsTab.GENERAL
-    val isGlass = LocalSurfaceStyle.current == SurfaceStyle.GLASS
 
     Scaffold(
         modifier = modifier,
-        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = if (onBack != null) WindowInsets.safeDrawing else WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (onBack != null) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.background
+                        containerColor = MaterialTheme.colorScheme.background
                     ),
                     navigationIcon = {
                         IconButton(
@@ -315,70 +308,34 @@ fun SettingsScreen(
                     if (activeTab == SettingsTab.GENERAL) {
                         // Appearance
                         item {
-                            val currentAccent = AccentColorOption.fromKey(settings.accentColorKey)
-                            val currentSurface = SurfaceStyle.fromKey(settings.surfaceStyleKey)
-                            val currentCurated = if (settings.advancedSettingsUnlocked) {
-                                CuratedTheme.fromKeyOrNull(settings.curatedThemeKey)
-                            } else {
-                                null
+                            val activeTheme = CuratedTheme.resolveForSettings(
+                                value = settings.curatedThemeKey,
+                                advancedUnlocked = settings.advancedSettingsUnlocked
+                            )
+                            val modeLabel = when (settings.themeMode) {
+                                ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+                                ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                                ThemeMode.DARK -> stringResource(R.string.theme_dark)
                             }
                             val themesSummary = buildString {
-                                append(currentCurated?.displayName ?: currentAccent.displayName)
-                                if (currentSurface == SurfaceStyle.GLASS) append(" · Glass")
+                                append(modeLabel)
+                                append(" · ")
+                                append(activeTheme.displayName)
+                                if (settings.amoledBlackEnabled && settings.themeMode != ThemeMode.LIGHT) {
+                                    append(" · AMOLED")
+                                }
                             }
                             SettingsSection(title = stringResource(R.string.settings_appearance)) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Palette,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.theme_label),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        val modes = listOf(
-                                            ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                                            ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                            ThemeMode.DARK to stringResource(R.string.theme_dark)
-                                        )
-                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                            modes.forEachIndexed { index, (mode, label) ->
-                                                SegmentedButton(
-                                                    selected = settings.themeMode == mode,
-                                                    onClick = { onThemeModeChange(mode) },
-                                                    shape = SegmentedButtonDefaults.itemShape(
-                                                        index = index,
-                                                        count = modes.size
-                                                    ),
-                                                    modifier = Modifier.testTag("theme_option_${mode.key}")
-                                                ) {
-                                                    Text(label)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    SettingsDivider()
-                                    SettingsActionRow(
-                                        icon = Icons.Outlined.Palette,
-                                        title = "Themes",
-                                        subtitle = "Primary color, Glass style · $themesSummary",
-                                        iconTint = MaterialTheme.colorScheme.primary,
-                                        titleColor = MaterialTheme.colorScheme.onSurface,
-                                        testTag = "settings_themes_row",
-                                        showChevron = true,
-                                        onClick = onOpenThemes
-                                    )
-                                }
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Palette,
+                                    title = "Themes",
+                                    subtitle = themesSummary,
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    titleColor = MaterialTheme.colorScheme.onSurface,
+                                    testTag = "settings_themes_row",
+                                    showChevron = true,
+                                    onClick = onOpenThemes
+                                )
                             }
                         }
 
@@ -777,43 +734,23 @@ fun SettingsScreen(
                             }
                         }
 
-                        // 12 Curated Themes (only visible inside unlocked Advanced tab)
+                        // Extra themes shortcut (managed inside Themes screen)
                         item {
-                            val activeCurated = CuratedTheme.fromKeyOrNull(settings.curatedThemeKey)
-                            val isDark = LocalStudyColors.current.isDark
-                            SettingsSection(
-                                title = "Advanced themes",
-                                subtitle = "12 handcrafted themes available only in Advanced settings"
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    if (activeCurated != null) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "Active: ${activeCurated.displayName}",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            TextButton(
-                                                onClick = { onCuratedThemeChange(null) },
-                                                modifier = Modifier.testTag("advanced_themes_reset_button")
-                                            ) {
-                                                Text("Reset")
-                                            }
-                                        }
-                                    }
-                                    CuratedThemesGrid(
-                                        selectedTheme = activeCurated,
-                                        isDark = isDark,
-                                        onSelect = { onCuratedThemeChange(it) }
-                                    )
-                                }
+                            val activeTheme = CuratedTheme.resolveForSettings(
+                                value = settings.curatedThemeKey,
+                                advancedUnlocked = true
+                            )
+                            SettingsSection(title = "Themes") {
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Palette,
+                                    title = "Extra themes",
+                                    subtitle = "Active: ${activeTheme.displayName} · ${CuratedTheme.ADVANCED_THEMES.size} extra themes unlocked",
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    titleColor = MaterialTheme.colorScheme.onSurface,
+                                    testTag = "advanced_themes_open_row",
+                                    showChevron = true,
+                                    onClick = onOpenThemes
+                                )
                             }
                         }
 

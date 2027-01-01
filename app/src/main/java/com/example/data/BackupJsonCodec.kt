@@ -80,8 +80,7 @@ enum class ExportScope(
 
 data class BackupSettings(
     val themeMode: String = ThemeMode.SYSTEM.key,
-    val accentColorKey: String = "purple",
-    val surfaceStyleKey: String = "standard",
+    val amoledBlackEnabled: Boolean = false,
     val curatedThemeKey: String = "",
     val shuffleEnabled: Boolean = false,
     val cardsPerSession: Int = 20,
@@ -97,8 +96,7 @@ data class BackupSettings(
     companion object {
         fun fromAppSettings(settings: AppSettings): BackupSettings = BackupSettings(
             themeMode = settings.themeMode.key,
-            accentColorKey = settings.accentColorKey,
-            surfaceStyleKey = settings.surfaceStyleKey,
+            amoledBlackEnabled = settings.amoledBlackEnabled,
             curatedThemeKey = settings.curatedThemeKey,
             shuffleEnabled = settings.shuffleEnabled,
             cardsPerSession = settings.cardsPerSession,
@@ -640,8 +638,7 @@ Here is my study material:
         if (settings != null) {
             val settingsObj = JSONObject()
             settingsObj.put("themeMode", settings.themeMode)
-            settingsObj.put("accentColorKey", settings.accentColorKey)
-            settingsObj.put("surfaceStyleKey", settings.surfaceStyleKey)
+            settingsObj.put("amoledBlackEnabled", settings.amoledBlackEnabled)
             settingsObj.put("curatedThemeKey", settings.curatedThemeKey)
             settingsObj.put("shuffleEnabled", settings.shuffleEnabled)
             settingsObj.put("cardsPerSession", settings.cardsPerSession)
@@ -767,8 +764,7 @@ Here is my study material:
                 ?: return BackupParseResult.Error("Field \"settings\" must be a JSON object {...}.")
             BackupSettings(
                 themeMode = ThemeMode.fromKey(sObj.optString("themeMode", ThemeMode.SYSTEM.key)).key,
-                accentColorKey = sObj.optString("accentColorKey", "purple").ifBlank { "purple" },
-                surfaceStyleKey = sObj.optString("surfaceStyleKey", "standard").ifBlank { "standard" },
+                amoledBlackEnabled = sObj.optBoolean("amoledBlackEnabled", false),
                 curatedThemeKey = sObj.optString("curatedThemeKey", ""),
                 shuffleEnabled = sObj.optBoolean("shuffleEnabled", false),
                 cardsPerSession = sObj.optInt("cardsPerSession", 20).coerceIn(0, 9999),

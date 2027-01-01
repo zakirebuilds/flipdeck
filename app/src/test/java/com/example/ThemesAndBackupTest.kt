@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.graphics.Color
 import com.example.data.AppSettings
 import com.example.data.BackupJsonCodec
 import com.example.data.BackupParseResult
@@ -10,9 +11,9 @@ import com.example.data.Flashcard
 import com.example.data.Label
 import com.example.data.LabelStyleDefaults
 import com.example.data.ThemeMode
-import com.example.ui.theme.AccentColorOption
 import com.example.ui.theme.CuratedTheme
-import com.example.ui.theme.SurfaceStyle
+import com.example.ui.theme.applyAmoledOverride
+import com.example.ui.theme.applyAmoledStudyOverride
 import com.example.ui.theme.buildCuratedColorScheme
 import com.example.ui.theme.buildCuratedStudyColors
 import org.junit.Assert.assertEquals
@@ -30,29 +31,38 @@ import org.robolectric.annotation.Config
 class ThemesAndBackupTest {
 
     @Test
-    fun `default accent is purple and default surface style is standard`() {
-        assertEquals(AccentColorOption.PURPLE, AccentColorOption.fromKey(null))
-        assertEquals(AccentColorOption.PURPLE, AccentColorOption.fromKey("unknown"))
-        assertEquals(SurfaceStyle.STANDARD, SurfaceStyle.fromKey(null))
-        assertEquals(SurfaceStyle.STANDARD, SurfaceStyle.fromKey("unknown"))
-        assertEquals(SurfaceStyle.GLASS, SurfaceStyle.fromKey("glass"))
-    }
-
-    @Test
-    fun `twelve curated themes have unique keys and valid light and dark palettes`() {
+    fun `12 unified themes split into 3 standard and 9 advanced with simple names and valid palettes`() {
         assertEquals(12, CuratedTheme.entries.size)
-        val keys = CuratedTheme.entries.map { it.key }.toSet()
-        assertEquals(12, keys.size)
-        assertNull(CuratedTheme.fromKeyOrNull(null))
-        assertNull(CuratedTheme.fromKeyOrNull(""))
+        assertEquals(12, CuratedTheme.entries.map { it.key }.toSet().size)
+        assertEquals(
+            listOf(CuratedTheme.VIOLET, CuratedTheme.NEON, CuratedTheme.LAVENDER),
+            CuratedTheme.STANDARD_THEMES
+        )
+        assertEquals(9, CuratedTheme.ADVANCED_THEMES.size)
+
+        // Default Violet has no custom spec (uses base Purple Edition palette)
+        assertEquals("", CuratedTheme.VIOLET.key)
+        assertNull(CuratedTheme.VIOLET.spec)
+
+        // Gating: standard themes work without Advanced, advanced themes fall back to Violet
+        assertEquals(CuratedTheme.NEON, CuratedTheme.resolveForSettings("neon", advancedUnlocked = false))
+        assertEquals(CuratedTheme.LAVENDER, CuratedTheme.resolveForSettings("lavender", advancedUnlocked = false))
+        assertEquals(CuratedTheme.VIOLET, CuratedTheme.resolveForSettings("sakura", advancedUnlocked = false))
+        assertEquals(CuratedTheme.SAKURA, CuratedTheme.resolveForSettings("sakura", advancedUnlocked = true))
+
+        // Legacy key aliases map cleanly
+        assertEquals(CuratedTheme.NEON, CuratedTheme.fromKeyOrNull("cyberpunk_neon"))
+        assertEquals(CuratedTheme.LAVENDER, CuratedTheme.fromKeyOrNull("lavender_cloud"))
+        assertEquals(CuratedTheme.SKY, CuratedTheme.fromKeyOrNull("nordic_sky"))
         assertNull(CuratedTheme.fromKeyOrNull("missing"))
 
-        for (theme in CuratedTheme.entries) {
+        for (theme in CuratedTheme.entries.filter { it.spec != null }) {
             assertEquals(theme, CuratedTheme.fromKeyOrNull(theme.key))
+            val spec = theme.spec!!
             val light = buildCuratedColorScheme(theme, darkTheme = false)
             val dark = buildCuratedColorScheme(theme, darkTheme = true)
-            assertEquals(theme.spec.lightPrimary, light.primary)
-            assertEquals(theme.spec.darkPrimary, dark.primary)
+            assertEquals(spec.lightPrimary, light.primary)
+            assertEquals(spec.darkPrimary, dark.primary)
 
             val lightStudy = buildCuratedStudyColors(theme, darkTheme = false)
             val darkStudy = buildCuratedStudyColors(theme, darkTheme = true)
@@ -64,7 +74,21 @@ class ThemesAndBackupTest {
     }
 
     @Test
-    fun `selective export scopes encode and parse cleanly`() {
+    fun `pure black amoled override sets true black background and preserves accent`() {
+        val base = buildCuratedColorScheme(CuratedTheme.NEON, darkTheme = true)
+        val amoled = applyAmoledOverride(base)
+        assertEquals(Color.Black, amoled.background)
+        assertEquals(Color.Black, amoled.surface)
+        assertEquals(base.primary, amoled.primary)
+
+        val baseStudy = buildCuratedStudyColors(CuratedTheme.NEON, darkTheme = true)
+        val amoledStudy = applyAmoledStudyOverride(baseStudy)
+        assertEquals(Color(0xFF050507), amoledStudy.heroContainer)
+        assertEquals(5, amoledStudy.heatmapLevels.size)
+    }
+
+    @Test
+    fun `selective export scopes encode and parse amoled and settings cleanly`() {
         val label = Label(id = 1L, name = "Geography", createdAt = 100L, colorKey = "indigo", iconKey = "public")
         val card = Flashcard(
             id = 1L,
@@ -82,9 +106,8 @@ class ThemesAndBackupTest {
         )
         val appSettings = AppSettings(
             themeMode = ThemeMode.DARK,
-            accentColorKey = "teal",
-            surfaceStyleKey = "glass",
-            curatedThemeKey = "nordic_sky",
+            amoledBlackEnabled = true,
+            curatedThemeKey = "neon",
             cardsPerSession = 15,
             dailyGoal = 12,
             weeklyGoal = 60,
@@ -92,7 +115,6 @@ class ThemesAndBackupTest {
         )
         val backupSettings = BackupSettings.fromAppSettings(appSettings)
 
-        // ALL: includes labels, progress, and settings
         val allJson = BackupJsonCodec.encode(
             labelsWithCards = listOf(label to listOf(card)),
             includeLabels = true,
@@ -103,11 +125,10 @@ class ThemesAndBackupTest {
         assertEquals(1, allParsed.labels.size)
         assertEquals(5, allParsed.labels.single().cards.single().reviewCount)
         assertNotNull(allParsed.settings)
-        assertEquals("glass", allParsed.settings?.surfaceStyleKey)
-        assertEquals("nordic_sky", allParsed.settings?.curatedThemeKey)
+        assertEquals(true, allParsed.settings?.amoledBlackEnabled)
+        assertEquals("neon", allParsed.settings?.curatedThemeKey)
         assertEquals("Alex", allParsed.settings?.profileName)
 
-        // DECKS_WITH_PROGRESS: includes labels + progress, omits settings
         val progressJson = BackupJsonCodec.encode(
             labelsWithCards = listOf(label to listOf(card)),
             includeLabels = true,
@@ -119,7 +140,6 @@ class ThemesAndBackupTest {
         assertEquals(CardStatus.KNOWN, progressParsed.labels.single().cards.single().status)
         assertNull(progressParsed.settings)
 
-        // DECKS_ONLY: includes labels, strips progress, omits settings
         val decksJson = BackupJsonCodec.encode(
             labelsWithCards = listOf(label to listOf(card)),
             includeLabels = true,
@@ -132,7 +152,6 @@ class ThemesAndBackupTest {
         assertEquals(0, cleanCard.reviewCount)
         assertNull(decksParsed.settings)
 
-        // SETTINGS_ONLY: omits labels, keeps settings
         val settingsJson = BackupJsonCodec.encode(
             labelsWithCards = emptyList(),
             includeLabels = false,
@@ -146,7 +165,24 @@ class ThemesAndBackupTest {
         assertEquals(12, settingsParsed.settings?.dailyGoal)
         assertEquals(60, settingsParsed.settings?.weeklyGoal)
 
-        // Verify all 4 scopes exist with unique keys
+        val legacySettingsJson = """
+            {
+              "version": 1,
+              "settings": {
+                "themeMode": "dark",
+                "accentColorKey": "teal",
+                "surfaceStyleKey": "glass",
+                "dailyGoal": 18
+              }
+            }
+        """.trimIndent()
+        val legacyParsed = BackupJsonCodec.parse(legacySettingsJson)
+        assertTrue(legacyParsed is BackupParseResult.Success)
+        val legacyPayload = (legacyParsed as BackupParseResult.Success).payload
+        assertTrue(legacyPayload.warnings.isEmpty())
+        assertEquals(18, legacyPayload.settings?.dailyGoal)
+        assertFalse(legacyPayload.settings?.amoledBlackEnabled ?: true)
+
         assertEquals(4, ExportScope.entries.size)
         assertEquals(4, ExportScope.entries.map { it.key }.toSet().size)
     }

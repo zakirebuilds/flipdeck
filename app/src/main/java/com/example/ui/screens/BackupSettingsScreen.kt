@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ExportScope
 import com.example.ui.components.TonalPanel
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
 
 /**
  * Dedicated Backup page inside Settings containing Import and selective Export options.
@@ -74,7 +72,7 @@ fun BackupSettingsScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = if (LocalSurfaceStyle.current == SurfaceStyle.GLASS) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(

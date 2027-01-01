@@ -36,8 +36,7 @@ enum class ThemeMode(val key: String) {
  */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentColorKey: String = "purple",
-    val surfaceStyleKey: String = "standard",
+    val amoledBlackEnabled: Boolean = false,
     val curatedThemeKey: String = "",
     val shuffleEnabled: Boolean = false,
     val cardsPerSession: Int = 20,
@@ -86,8 +85,7 @@ class SettingsRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val ACCENT_COLOR_KEY = stringPreferencesKey("accent_color_key")
-        val SURFACE_STYLE_KEY = stringPreferencesKey("surface_style_key")
+        val AMOLED_BLACK_ENABLED = booleanPreferencesKey("amoled_black_enabled")
         val CURATED_THEME_KEY = stringPreferencesKey("curated_theme_key")
         val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val CARDS_PER_SESSION = intPreferencesKey("cards_per_session")
@@ -119,8 +117,7 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
             themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
-            accentColorKey = prefs[Keys.ACCENT_COLOR_KEY] ?: "purple",
-            surfaceStyleKey = prefs[Keys.SURFACE_STYLE_KEY] ?: "standard",
+            amoledBlackEnabled = prefs[Keys.AMOLED_BLACK_ENABLED] ?: false,
             curatedThemeKey = prefs[Keys.CURATED_THEME_KEY].orEmpty(),
             shuffleEnabled = prefs[Keys.SHUFFLE_ENABLED] ?: false,
             cardsPerSession = prefs[Keys.CARDS_PER_SESSION] ?: 20,
@@ -160,15 +157,8 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.key }
     }
 
-    suspend fun setAccentColorKey(key: String) {
-        context.settingsDataStore.edit {
-            it[Keys.ACCENT_COLOR_KEY] = key
-            it[Keys.CURATED_THEME_KEY] = ""
-        }
-    }
-
-    suspend fun setSurfaceStyleKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.SURFACE_STYLE_KEY] = key }
+    suspend fun setAmoledBlackEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AMOLED_BLACK_ENABLED] = enabled }
     }
 
     suspend fun setCuratedThemeKey(key: String) {

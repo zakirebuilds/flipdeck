@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +64,6 @@ import com.example.ui.components.SpineDeckCard
 import com.example.ui.components.StreakFireBadge
 import com.example.ui.components.TonalPanel
 import com.example.ui.theme.LabelStyleUi
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
 import java.util.Calendar
 
 /**
@@ -125,7 +122,7 @@ fun HomeScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = if (LocalSurfaceStyle.current == SurfaceStyle.GLASS) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(

@@ -25,10 +25,8 @@ import com.example.data.ThemeMode
 import com.example.ui.FlipdeckApp
 import com.example.ui.FlashcardViewModel
 import com.example.ui.screens.FlipdeckSplashScreen
-import com.example.ui.theme.AccentColorOption
 import com.example.ui.theme.CuratedTheme
 import com.example.ui.theme.FlipdeckTheme
-import com.example.ui.theme.SurfaceStyle
 import com.example.widgets.WidgetUpdater
 
 class MainActivity : ComponentActivity() {
@@ -59,19 +57,16 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            val accentColor = AccentColorOption.fromKey(loadedSettings?.accentColorKey)
-            val surfaceStyle = SurfaceStyle.fromKey(loadedSettings?.surfaceStyleKey)
-            val curatedTheme = if (loadedSettings?.advancedSettingsUnlocked == true) {
-                CuratedTheme.fromKeyOrNull(loadedSettings?.curatedThemeKey)
-            } else {
-                null
-            }
+            val amoledBlack = loadedSettings?.amoledBlackEnabled == true
+            val curatedTheme = CuratedTheme.resolveForSettings(
+                value = loadedSettings?.curatedThemeKey,
+                advancedUnlocked = loadedSettings?.advancedSettingsUnlocked == true
+            )
             var showSplash by remember { mutableStateOf(isColdStart) }
 
             FlipdeckTheme(
                 darkTheme = darkTheme,
-                accentColor = accentColor,
-                surfaceStyle = surfaceStyle,
+                amoledBlack = amoledBlack,
                 curatedTheme = curatedTheme
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {

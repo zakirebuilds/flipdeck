@@ -71,8 +71,6 @@ import com.example.ui.components.EditorialCard
 import com.example.ui.components.TonalPanel
 import com.example.ui.theme.LabelStyleUi
 import com.example.ui.theme.LocalStudyColors
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
 
 /**
  * Profile hub showing local profile identity (tap the name or pen icon to edit),
@@ -101,7 +99,7 @@ fun ProfileScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = if (LocalSurfaceStyle.current == SurfaceStyle.GLASS) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(

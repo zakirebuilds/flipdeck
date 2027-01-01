@@ -538,12 +538,13 @@ class FlashcardViewModel(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
-    fun setAccentColorKey(key: String) {
-        viewModelScope.launch { settingsRepository.setAccentColorKey(key) }
-    }
-
-    fun setSurfaceStyleKey(key: String) {
-        viewModelScope.launch { settingsRepository.setSurfaceStyleKey(key) }
+    fun setAmoledBlackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAmoledBlackEnabled(enabled)
+            if (enabled && settingsRepository.getSettingsOnce().themeMode == ThemeMode.LIGHT) {
+                settingsRepository.setThemeMode(ThemeMode.DARK)
+            }
+        }
     }
 
     fun setCuratedThemeKey(key: String) {
@@ -999,8 +1000,7 @@ class FlashcardViewModel(
                 }
                 if (incomingSettings != null) {
                     settingsRepository.setThemeMode(ThemeMode.fromKey(incomingSettings.themeMode))
-                    settingsRepository.setAccentColorKey(incomingSettings.accentColorKey)
-                    settingsRepository.setSurfaceStyleKey(incomingSettings.surfaceStyleKey)
+                    settingsRepository.setAmoledBlackEnabled(incomingSettings.amoledBlackEnabled)
                     settingsRepository.setCuratedThemeKey(incomingSettings.curatedThemeKey)
                     settingsRepository.setShuffleEnabled(incomingSettings.shuffleEnabled)
                     settingsRepository.setCardsPerSession(incomingSettings.cardsPerSession)

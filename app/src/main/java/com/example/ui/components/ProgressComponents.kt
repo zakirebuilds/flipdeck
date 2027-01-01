@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CardStatus
 import com.example.ui.theme.LocalStudyColors
-import com.example.ui.theme.LocalSurfaceStyle
-import com.example.ui.theme.SurfaceStyle
 import java.text.DateFormat
 import java.util.Date
 
@@ -62,28 +60,11 @@ fun EditorialCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     cornerRadius: Dp = 18.dp,
     tonalElevation: Dp = 0.dp,
-    shadowElevation: Dp = when {
-        LocalSurfaceStyle.current == SurfaceStyle.GLASS -> if (LocalStudyColors.current.isDark) 0.dp else 3.dp
-        LocalStudyColors.current.isDark -> 0.dp
-        else -> 1.5.dp
-    },
-    border: BorderStroke? = when {
-        LocalSurfaceStyle.current == SurfaceStyle.GLASS -> BorderStroke(
-            width = 1.dp,
-            color = if (LocalStudyColors.current.isDark) {
-                Color.White.copy(alpha = 0.16f)
-            } else {
-                Color.White.copy(alpha = 0.78f)
-            }
-        )
-        LocalStudyColors.current.isDark -> BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-        )
-        else -> BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        )
+    shadowElevation: Dp = if (LocalStudyColors.current.isDark) 0.dp else 1.5.dp,
+    border: BorderStroke? = if (LocalStudyColors.current.isDark) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+    } else {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     },
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -121,16 +102,6 @@ fun TonalPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val isGlass = LocalSurfaceStyle.current == SurfaceStyle.GLASS
-    val isDark = LocalStudyColors.current.isDark
-    val glassBorder = if (isGlass) {
-        BorderStroke(
-            width = 0.9.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.65f)
-        )
-    } else {
-        null
-    }
     val baseMod = if (onClick != null) {
         modifier
             .clip(shape)
@@ -142,8 +113,7 @@ fun TonalPanel(
     Surface(
         modifier = baseMod,
         shape = shape,
-        color = containerColor,
-        border = glassBorder
+        color = containerColor
     ) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
