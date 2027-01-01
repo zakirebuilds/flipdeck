@@ -7,7 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,15 +69,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.ui.components.EditorialCard
 import com.example.ui.theme.LocalStudyColors
 import kotlinx.coroutines.launch
@@ -272,14 +278,7 @@ private fun WelcomePage(
     profileName: String,
     onProfileNameChange: (String) -> Unit
 ) {
-    Image(
-        painter = painterResource(R.drawable.img_onboarding_cards),
-        contentDescription = "Stacked flashcards illustration",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .fillMaxWidth(0.9f)
-            .aspectRatio(320f / 192f)
-    )
+    WelcomeCardStackIllustration()
     Spacer(modifier = Modifier.height(26.dp))
     Text(
         text = "Welcome to Flipdeck",
@@ -302,11 +301,104 @@ private fun WelcomePage(
             label = { Text("Your name") },
             placeholder = { Text("e.g. Zaki") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("onboarding_name_input")
         )
+    }
+}
+
+@Composable
+private fun WelcomeCardStackIllustration() {
+    val colorScheme = MaterialTheme.colorScheme
+    val studyColors = LocalStudyColors.current
+    val backCardColor = studyColors.heroAccent
+    val frontCardColor = if (studyColors.isDark) colorScheme.onSurface else colorScheme.surface
+    val frontCardBorder = if (studyColors.isDark) null else colorScheme.outlineVariant
+    val cutoutColor = colorScheme.background
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "Stacked flashcards illustration" }
+    ) {
+        Canvas(
+            modifier = Modifier
+                .width(156.dp)
+                .height(156.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val cardW = w * 0.56f
+            val cardH = h * 0.72f
+            val corner = CornerRadius(w * 0.105f, w * 0.105f)
+            val gap = w * 0.055f
+
+            val backLeft = w * 0.08f
+            val backTop = h * 0.05f
+            val frontLeft = w - cardW - w * 0.08f
+            val frontTop = h - cardH - h * 0.05f
+
+            // Back vertical card in GitHub Primer blue accent
+            drawRoundRect(
+                color = backCardColor,
+                topLeft = Offset(backLeft, backTop),
+                size = Size(cardW, cardH),
+                cornerRadius = corner
+            )
+
+            // Crisp background-colored gap separating front card from back card
+            drawRoundRect(
+                color = cutoutColor,
+                topLeft = Offset(frontLeft - gap, frontTop - gap),
+                size = Size(cardW + gap * 2f, cardH + gap * 2f),
+                cornerRadius = CornerRadius(corner.x + gap, corner.y + gap)
+            )
+
+            // Front vertical card (crisp cool off-white in dark mode, pure white in light mode)
+            drawRoundRect(
+                color = frontCardColor,
+                topLeft = Offset(frontLeft, frontTop),
+                size = Size(cardW, cardH),
+                cornerRadius = corner
+            )
+
+            if (frontCardBorder != null) {
+                drawRoundRect(
+                    color = frontCardBorder,
+                    topLeft = Offset(frontLeft, frontTop),
+                    size = Size(cardW, cardH),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+
+            // Iconic rounded top-left corner cutout mark matching the Flipdeck app icon
+            val mX = frontLeft + cardW * 0.14f
+            val mY = frontTop + cardH * 0.105f
+            val mSize = cardW * 0.23f
+            val markPath = Path().apply {
+                moveTo(mX, mY + mSize * 0.42f)
+                quadraticTo(mX, mY, mX + mSize * 0.42f, mY)
+                lineTo(mX + mSize, mY)
+                quadraticTo(mX + mSize, mY + mSize * 0.48f, mX + mSize * 0.52f, mY + mSize * 0.48f)
+                lineTo(mX + mSize * 0.48f, mY + mSize * 0.48f)
+                lineTo(mX + mSize * 0.48f, mY + mSize * 0.54f)
+                quadraticTo(mX + mSize * 0.48f, mY + mSize, mX, mY + mSize)
+                close()
+            }
+            drawPath(path = markPath, color = cutoutColor)
+        }
     }
 }
 
